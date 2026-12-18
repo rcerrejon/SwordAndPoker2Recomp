@@ -1,20 +1,19 @@
 # SwordAndPokerRecomp
 
-Run the original Sword & Poker 2 on Windows x64 or Android with a patched build of [touchHLE v0.3.0](https://github.com/touchHLE/touchHLE/tree/v0.3.0). Supply your own authorized, unencrypted IPA. The repository contains source code and runtime patches only.
+Run the original Sword & Poker 2 on Windows x64 or Android ARM64 with a patched build of [touchHLE v0.3.0](https://github.com/touchHLE/touchHLE/tree/v0.3.0). Supply your own authorized, unencrypted IPA. Neither package includes the game.
 
-## Build on Windows
+## Downloads
 
-| Target | Command | Local output | Guide |
-|---|---|---|---|
-| Windows x64 | `build.bat` | `dist/windows-x64/SwordAndPokerRecomp.exe` | [Windows setup](docs/BUILD_WINDOWS.md) |
-| Android ARM64 | `build-android.bat` | `dist/android/SwordAndPokerRecomp-arm64-v8a.apk` | [Android setup](docs/ANDROID.md) |
-| Android emulator | `build-android.bat x86_64` | `dist/android/SwordAndPokerRecomp-x86_64.apk` | [Emulator notes](docs/ANDROID.md#observed-results-and-limits) |
+| GitHub release | File under **Assets** |
+|---|---|
+| [Windows x64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases/tag/windows-v1.0.0) | `SwordAndPokerRecomp-windows-x64.zip` |
+| [Android ARM64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases/tag/android-v1.0.0) | `SwordAndPokerRecomp-arm64-v8a.apk` |
 
-The first build downloads dependencies. To run the Windows version from this checkout, put your IPA at `game-input/SwordAndPoker2.ipa` and run `run.bat`. The script also recognizes `sw2.ipa` in the repository root.
+The source checkout excludes `dist/`. Choose the platform package on the release page. GitHub's automatic source archives require a local build.
 
 ## Android
 
-Install the ARM64 test APK, choose **Select IPA**, then **Launch**. Android accepts the [verified v1.0 archive](docs/COMPATIBILITY.md#tested-material). **Save backups** stores all slots privately on the device. Uninstalling removes the imported IPA, saves and backups.
+Install the ARM64 APK, choose **Select IPA**, then **Launch**. Android accepts the [verified v1.0 archive](docs/COMPATIBILITY.md#tested-material). **Save backups** stores all slots privately on the device. Uninstalling removes the imported IPA, saves and backups.
 
 ## Play on Windows
 
@@ -43,8 +42,17 @@ SwordAndPokerRecomp.exe --ipa "D:\Games\SwordAndPoker2.ipa" --debug --log-file "
 
 Reports are written under reports in the calling directory. Logs and settings are relative to the installed executable. Keep runtime/touchHLE_sandbox when updating. The launcher can open the save and log folders. Do not copy a used installation as a clean build.
 
+## Build from source on Windows
+
+| Target | Command | Guide |
+|---|---|---|
+| Windows x64 | `build.bat` | [Windows setup](docs/BUILD_WINDOWS.md) |
+| Android ARM64 | `build-android.bat` | [Android setup](docs/ANDROID.md) |
+
+The first build downloads dependencies. To run the Windows version from this checkout, put your IPA at `game-input/SwordAndPoker2.ipa` and run `run.bat`. The script also recognizes `sw2.ipa` in the repository root.
+
 ## Compatibility and licensing
 
 Windows testing covered Mystic Forest B01F, save recovery on B02F, mouse input, audio output and mute. Android emulator testing covered the first battle, touch input and save recovery with ANGLE. Full campaign completion and multiplayer remain unverified. See [test results](docs/PROGRESS.md) and [known issues](docs/KNOWN_ISSUES.md).
 
-The host is MIT. Runtime patches are MPL-2.0 and the linked runtime is GPL-3.0-or-later. Builds are for local testing. Review the [license inventory](docs/LICENSING.md) before distributing binaries.
+The host is MIT. Runtime patches are MPL-2.0 and the linked runtime is GPL-3.0-or-later. Review the [license inventory](docs/LICENSING.md) before distributing binaries.

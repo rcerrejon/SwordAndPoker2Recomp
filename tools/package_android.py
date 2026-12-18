@@ -1,9 +1,8 @@
-"""Build a local test APK with the installed Android SDK and pinned runtime."""
+"""Build the ARM64 APK with the installed Android SDK and pinned runtime."""
 import hashlib
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import zipfile
 
@@ -15,9 +14,8 @@ ndk = Path(os.environ["ANDROID_NDK_HOME"])
 bin_dir = ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin"
 tools = sdk / "build-tools/35.0.0"
 platform = sdk / "platforms/android-35/android.jar"
-abi = sys.argv[1]
-target = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}[abi]
-native = local / "and" / target / "release"
+abi = "arm64-v8a"
+native = local / "and/aarch64-linux-android/release"
 dest = root / "dist/android" / f"SwordAndPokerRecomp-{abi}.apk"
 dest.parent.mkdir(exist_ok=True, parents=True)
 key = local / "android-debug.jks"

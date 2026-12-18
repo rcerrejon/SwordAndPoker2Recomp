@@ -24,10 +24,14 @@ Windows reached M12 within this scope. Long-session audio and memory testing rem
 
 | Criterion | Status | Evidence | Next task |
 |---|---|---|---|
-| Build, sign and audit both APKs | Verified locally | build-android.bat for arm64-v8a and x86_64, v2/v3 signature checks and reports/android-validation.json | Test install on hardware |
+| Build, sign and audit the ARM64 APK | Verified locally | build-android.bat, v2/v3 signature checks and reports/android-validation.json | Test install on hardware |
 | Select, validate and retain a private IPA | Verified for v1.0 | System file picker, matching SHA-256 inside the emulator, five synthetic rejection tests and preserved previous import | Test a second document provider |
 | Render the menu and complete a touch-driven encounter | Verified on API 37 emulator using ANGLE | .local/android-arm-game.log and private straight, reward and cleared map captures. ARM64 translation, 396 samples, median 29.99 FPS | Test a physical ARM64 device with its default GPU driver |
-| Persist slot A and restore local backups | Verified on emulator | B01F, 17/24, 12 gems and one charge after restart, app update, private restore and x86_64 relaunch. Checksum failure tests passed | Repeat after later-floor progress |
+| Persist slot A and restore local backups | Verified on emulator | B01F, 17/24, 12 gems and one charge after restart, app update and private restore. Checksum failure tests passed | Repeat after later-floor progress |
 | Audio and lifecycle | Partial | OpenAL initialization, MP3 submission and IMA4 decoding in the log. Back and Home exit the guest. The emulator had audio disabled | Listen on a phone and exercise interruptions |
 
 The Android build also received a successful user report. The device model, driver and audio behavior were unspecified. The reproducible evidence above covers the emulator. Next record a physical ARM64 device run with audible output.
+
+## Release preparation · 1.0.0
+
+The Windows CLI and Android manifest report 1.0.0. The portable Windows ZIP includes the runtime and companion files. Android now produces one ARM64 APK with version code 2 and debugging disabled. The former emulator target and its local APK were retired. The build rejects the old emulator argument. The Java input and backup tests, APK signature verification and ARM64 ELF audit passed. Gameplay evidence above predates the 1.0.0 packaging changes.

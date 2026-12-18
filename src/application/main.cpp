@@ -213,7 +213,7 @@ int wmain(int argc, wchar_t** argv) {
                 if (++i == argc) throw std::runtime_error("Missing option value");
                 return argv[i];
             };
-            if (key == L"--version") { std::cout << "SwordAndPokerRecomp 0.1.0 x64\n"; return 0; }
+            if (key == L"--version") { std::cout << "SwordAndPokerRecomp " SAP_VERSION " x64\n"; return 0; }
             else if (key == L"--help") {
                 std::cout << "SwordAndPokerRecomp --ipa FILE [--analyze-only] [--verbose] [--debug] "
                     "[--fullscreen|--windowed] [--volume 0..100] [--mute] [--log-file PATH] "

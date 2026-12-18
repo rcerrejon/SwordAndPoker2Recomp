@@ -1,4 +1,4 @@
-"""Audit local Android packages without executing the guest."""
+"""Audit the local ARM64 APK without executing the guest."""
 import hashlib
 import json
 from pathlib import Path
@@ -6,8 +6,9 @@ import struct
 import zipfile
 
 
-def check_elf(raw, abi):
-    if raw[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", raw, 18)[0] != abi:
+def check_elf(raw):
+    # ELF64, little endian, EM_AARCH64.
+    if raw[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", raw, 18)[0] != 183:
         raise ValueError("Wrong ELF class or architecture")
     offset = struct.unpack_from("<Q", raw, 32)[0]
     size, count = struct.unpack_from("<HH", raw, 54)
@@ -17,7 +18,7 @@ def check_elf(raw, abi):
         raise ValueError("Expected 16 KiB ELF load segment alignment")
 
 
-def audit(path, abi, machine):
+def audit(path):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != path.with_suffix(".apk.sha256").read_text().split()[0]:
         raise ValueError("APK checksum mismatch")
@@ -29,10 +30,10 @@ def audit(path, abi, machine):
                or "touchHLE_sandbox" in n for n in names):
             raise ValueError("Unexpected APK content")
         libs = {n for n in names if n.startswith("lib/")}
-        if libs != {f"lib/{abi}/{name}" for name in ("libtouchHLE.so", "libc++_shared.so", "libSDL2.so")}:
+        if libs != {f"lib/arm64-v8a/{name}" for name in ("libtouchHLE.so", "libc++_shared.so", "libSDL2.so")}:
             raise ValueError("Unexpected native library set")
         for name in libs:
-            check_elf(apk.read(name), machine)
+            check_elf(apk.read(name))
         for name in ("AndroidManifest.xml", "assets/NOTICES.txt", "classes.dex"):
             if not apk.getinfo(name).file_size:
                 raise ValueError("Empty file " + name)
@@ -41,8 +42,7 @@ def audit(path, abi, machine):
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
-    results = {abi: audit(root / f"dist/android/SwordAndPokerRecomp-{abi}.apk", abi, machine)
-               for abi, machine in (("arm64-v8a", 183), ("x86_64", 62))}
+    results = {"arm64-v8a": audit(root / "dist/android/SwordAndPokerRecomp-arm64-v8a.apk")}
     (root / "reports").mkdir(exist_ok=True)
     (root / "reports/android-validation.json").write_text(json.dumps(results, indent=2))
     print(results)

@@ -9,4 +9,4 @@ The MVP gate is a real playable session, repeated startup, audio output, save/re
 
 ## Android follow-up
 
-The first Android ARM64 and x86_64 builds have emulator evidence. Test the ARM64 APK on a physical phone using the default graphics driver. Verify audible music and effects, actual finger drags, background transitions and private save recovery. Investigate the emulator GLES1 crash separately. Linux and WebAssembly remain deferred.
+Android targets ARM64 only. Test the APK on a physical phone using the default graphics driver. Verify audible music and effects, actual finger drags, background transitions and private save recovery. Investigate the emulator GLES1 crash separately. Linux and WebAssembly remain deferred.

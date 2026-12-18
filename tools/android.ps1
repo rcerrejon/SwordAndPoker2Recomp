@@ -1,4 +1,5 @@
-param([ValidateSet("arm64-v8a","x86_64")][string]$Abi="arm64-v8a")
+[CmdletBinding()]
+param()
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\.."
 $project = "$PWD"
@@ -15,13 +16,8 @@ $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"
 if (!(Test-Path "$env:JAVA_HOME\bin\javac.exe")) { throw 'Android Studio JDK missing' }
 . "$PSScriptRoot\prepare.ps1" -Android
 $env:PATH = "$env:JAVA_HOME\bin;$bin;$env:PATH"
-if ($Abi -eq 'arm64-v8a') {
-    $target = 'aarch64-linux-android'
-    $hash = 'de5e8fa5d955809891eea77682811fc90be705f78883bd94071e98f5a738d05b'
-} else {
-    $target = 'x86_64-linux-android'
-    $hash = '77b8e2be4a6e784a63cd77de944864c8044ddf4d5c7d56f663ada8a38a8319c4'
-}
+$target = 'aarch64-linux-android'
+$hash = 'de5e8fa5d955809891eea77682811fc90be705f78883bd94071e98f5a738d05b'
 if (!(Test-Path "$local\rust\lib\rustlib\$target\lib")) {
     $file = "rust-std-1.95.0-$target"
     Get-VerifiedArchive "https://static.rust-lang.org/dist/$file.tar.xz" "$file.tar.xz" $hash
@@ -30,7 +26,6 @@ if (!(Test-Path "$local\rust\lib\rustlib\$target\lib")) {
 }
 $env:CARGO_NDK_SYSROOT_LIBS_PATH = "$llvm\sysroot\usr\lib\$target"
 $env:CARGO_TARGET_DIR = "$local\and"
-$env:SAP_ABI = $Abi
 $env:CMAKE_TOOLCHAIN_FILE = "$project\android\toolchain.cmake".Replace('\','/')
 $env:CMAKE_GENERATOR = 'Ninja'
 $env:CMAKE_BUILD_PARALLEL_LEVEL = '6'
@@ -47,5 +42,5 @@ New-Item -ItemType Directory -Force "$source\target\$target\release" | Out-Null
 cargo build --locked --release --lib --target $target --no-default-features --features "touchHLE_openal_soft_wrapper/static,sdl2/bundled"
 if ($LASTEXITCODE) { throw 'Android runtime compilation failed' }
 Set-Location $project
-& "$local\python\python.exe" -I tools/package_android.py $Abi
+& "$local\python\python.exe" -I tools/package_android.py
 if ($LASTEXITCODE) { throw 'APK packaging failed' }
