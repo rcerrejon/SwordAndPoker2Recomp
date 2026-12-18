@@ -4,6 +4,8 @@
 
 Sword.Poker2 v1.0, bundle jp.gaiagames.SwordAndPoker2WW, executable SwordAndPoker2WW, iPhone OS 3.0 minimum, ARMv6 little-endian 32-bit. IPA SHA-256 41eafd5161c26ba610500087ca63feceffa23ea5bba5c7085ca2e2494cf0df7a. Executable SHA-256 e728a13884d626dd58063738290f1379072bdf8db0b09d876d485f6c3681e461. Top-level application cryptid 0. No encryption bypass. The nested Payload/Payload application is outside the selected root. There are 24,088 symbols, including 18,401 STABS entries. No explicit orientation declaration was found. Observed portrait 320 × 480. The English localization directory exists.
 
+The complete IPA identified above measures 117316145 bytes. Its CRC32 is `30abc026`, measured over the archive with Python's `zlib.crc32`. RecompLauncher uses this pair to recognize the tested copy. Windows still checks the bundle, CPU and encryption on every launch.
+
 ## Observations
 
 | Area | Evidence on this Windows machine |

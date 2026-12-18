@@ -1,0 +1,102 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Sword & Poker 2",
+  "repo": "rcerrejon/SwordAndPoker2Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your unencrypted Sword & Poker 2 v1.0 IPA",
+      "help": "Keep the original .ipa in place. The game reads it on every launch.",
+      "formats": [{ "type": "file", "extensions": ["ipa"] }],
+      "dumps": [{ "name": "Sword & Poker 2 v1.0 (WW)", "size": 117316145, "crc32": "30abc026" }]
+    }
+  ],
+  "start": {
+    "program": ["SwordAndPokerRecomp.exe"],
+    "args": ["--ipa", "{input:game}"]
+  },
+  "system": { "windows": { "graphics": { "opengl": "2.1" } } },
+  "looks": {
+    "allowed": false,
+    "reason": "A separate touchHLE process renders the game. Use Texture filter in Display."
+  },
+  "settings": [
+    {
+      "id": "window", "label": "Window mode", "group": "Display", "in": "args",
+      "help": "Automatic starts fullscreen in Big Picture and windowed on the desktop.",
+      "choices": [
+        { "label": "Automatic", "args": [] },
+        { "label": "Windowed", "args": ["--windowed"] },
+        { "label": "Fullscreen", "args": ["--fullscreen"] }
+      ]
+    },
+    {
+      "id": "scale", "label": "Scaling", "group": "Display", "in": "args",
+      "help": "Fit preserves the aspect ratio. Integer scaling uses whole multiples when space allows.",
+      "choices": [
+        { "label": "Fit", "args": ["--fit"] },
+        { "label": "Integer", "args": ["--integer-scale"] }
+      ]
+    },
+    {
+      "id": "filter", "label": "Texture filter", "group": "Display", "in": "args",
+      "choices": [
+        { "label": "Linear", "args": ["--filter", "linear"] },
+        { "label": "Nearest", "args": ["--filter", "nearest"] }
+      ]
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display", "in": "args",
+      "choices": [
+        { "label": "On", "args": ["--vsync"] },
+        { "label": "Off", "args": ["--no-vsync"] }
+      ]
+    },
+    {
+      "id": "orientation", "label": "Initial orientation", "group": "Display", "in": "args",
+      "advanced": true,
+      "choices": [
+        { "label": "Portrait", "args": ["--orientation", "portrait"] },
+        { "label": "Landscape left", "args": ["--orientation", "landscape-left"] },
+        { "label": "Landscape right", "args": ["--orientation", "landscape-right"] }
+      ]
+    },
+    {
+      "id": "volume", "label": "Volume", "group": "Audio", "in": "args",
+      "slider": { "min": 0, "max": 100, "step": 1, "format": "%d" },
+      "args": ["--volume", "{value}"]
+    },
+    {
+      "id": "mute", "label": "Mute", "group": "Audio", "in": "args",
+      "choices": [
+        { "label": "Off", "args": [] },
+        { "label": "On", "args": ["--mute"] }
+      ]
+    },
+    {
+      "id": "diagnostics", "label": "Logging", "group": "Diagnostics", "in": "args",
+      "advanced": true,
+      "choices": [
+        { "label": "Normal", "args": [] },
+        { "label": "Verbose", "args": ["--verbose"] },
+        { "label": "Debug", "args": ["--debug"] }
+      ]
+    }
+  ],
+  "saves": ["{data}/runtime/touchHLE_sandbox/jp.gaiagames.SwordAndPoker2WW/Documents"],
+  "folders": {
+    "saves": [{ "path": "{data}/runtime/touchHLE_sandbox/jp.gaiagames.SwordAndPoker2WW/Documents" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Save Folder", "open": "saves" },
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  ],
+  "exit_codes": {
+    "1": "Check the selected IPA path, launch options and write access to the data folder. Close any running session before retrying.",
+    "2": "IPA inspection failed. Select a readable, intact Sword & Poker 2 IPA and check the log.",
+    "3": "Unsupported game, architecture or encryption. Select your unencrypted Sword & Poker 2 v1.0 ARMv6 IPA."
+  }
+}
