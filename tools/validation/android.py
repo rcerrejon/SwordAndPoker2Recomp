@@ -1,4 +1,5 @@
 """Audit the local ARM64 APK without executing the guest."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -42,7 +43,10 @@ def audit(path):
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
-    results = {"arm64-v8a": audit(root / "dist/android/SwordAndPokerRecomp-arm64-v8a.apk")}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", action="store_true", help="Audit the release-signed Android package")
+    suffix = "android-arm64" if parser.parse_args().release else "arm64-v8a"
+    results = {"arm64-v8a": audit(root / f"dist/android/SwordAndPokerRecomp-{suffix}.apk")}
     (root / "reports").mkdir(exist_ok=True)
     (root / "reports/android-validation.json").write_text(json.dumps(results, indent=2))
     print(results)

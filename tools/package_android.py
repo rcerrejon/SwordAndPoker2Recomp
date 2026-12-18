@@ -16,9 +16,17 @@ tools = sdk / "build-tools/35.0.0"
 platform = sdk / "platforms/android-35/android.jar"
 abi = "arm64-v8a"
 native = local / "and/aarch64-linux-android/release"
-dest = root / "dist/android" / f"SwordAndPokerRecomp-{abi}.apk"
+credentials = ("SAP_ANDROID_KEYSTORE", "SAP_ANDROID_ALIAS", "SAP_ANDROID_STORE_PASS", "SAP_ANDROID_KEY_PASS")
+release = any(name in os.environ for name in credentials)
+if release and not all(os.environ.get(name) for name in credentials):
+    raise SystemExit("Incomplete Android signing configuration. See docs/ANDROID.md")
+debug_key = local / "android-debug.jks"
+key = Path(os.environ["SAP_ANDROID_KEYSTORE"]) if release else debug_key
+if release and (not key.is_file() or (debug_key.exists() and key.samefile(debug_key))):
+    raise SystemExit("Select an existing release keystore")
+suffix = "android-arm64" if release else abi
+dest = root / "dist/android" / f"SwordAndPokerRecomp-{suffix}.apk"
 dest.parent.mkdir(exist_ok=True, parents=True)
-key = local / "android-debug.jks"
 
 
 def run(*args):
@@ -80,14 +88,19 @@ with tempfile.TemporaryDirectory(dir=local) as tmp:
             apk.write(work / src.name, "lib/" + abi + "/" + src.name)
     aligned = work / "aligned.apk"
     run(tools / "zipalign.exe", "-f", "4", unsigned, aligned)
-    if not key.exists():
+    if not release and not key.exists():
         run("keytool", "-genkeypair", "-keystore", key, "-storepass", "android",
             "-keypass", "android", "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048",
             "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US")
     signer = ("java", "-jar", tools / "lib/apksigner.jar")
     signed = work / "signed.apk"
-    run(*signer, "sign", "--ks", key, "--ks-pass", "pass:android", "--out", signed, aligned)
-    run(*signer, "verify", "--verbose", signed)
+    options = ["--ks-key-alias", os.environ["SAP_ANDROID_ALIAS"], "--ks-pass", "env:SAP_ANDROID_STORE_PASS",
+               "--key-pass", "env:SAP_ANDROID_KEY_PASS"] if release else ["--ks-pass", "pass:android"]
+    run(*signer, "sign", "--ks", key, *options, "--out", signed, aligned)
+    verified = subprocess.check_output([*signer, "verify", "--verbose", "--print-certs", signed], text=True)
+    if release and "cn=android debug" in verified.lower():
+        raise ValueError("Refusing to publish an APK signed with an Android debug certificate")
+    print(verified)
     with zipfile.ZipFile(signed) as apk:
         if apk.testzip() or any(n.lower().endswith((".ipa", ".log", ".bin", ".png")) for n in apk.namelist()):
             raise ValueError("Invalid APK payload")

@@ -23,7 +23,19 @@ The first build downloads pinned dependencies into .local. The application uses 
 
 The build runs the synthetic Java tests, compiles the APK and verifies its signature. The final validation command checks the APK against its SHA-256 sidecar, inspects ZIP integrity, checks the ARM64 library set and 16 KiB ELF load segment alignment, and writes reports/android-validation.json. It does not prove execution on 16 KiB hardware.
 
-Version 1.0.0 disables app debugging and increments the version code to 2. Local builds still use the existing development signing key in `.local/android-debug.jks`. Preserve this key privately for updates. Never commit or distribute it. Review signing and [third-party obligations](LICENSING.md) before distributing binaries.
+## RecompLauncher releases
+
+The [Android guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/ANDROID.md) calls for one signed APK, uploaded directly. The Windows ZIP supplies the profile. Android opens the existing MAIN/LAUNCHER activity and uses the system document picker. The APK contains no profile and exposes no private files to other apps.
+
+The published v1.0.0 APK used version code 2 and a development certificate. The next build uses code 3. Raise it for each subsequent release, set the intended version name and keep the package ID. With no signing variables set, local builds still use `.local/android-debug.jks`. Preserve this key privately. Android rejects in-place upgrades signed with a different certificate. Uninstalling erases the app's private saves and backups. Plan migration before switching existing users to a release key.
+
+For distribution, provide a stable private release key. Set all four variables in the build environment through a secret manager. Keep the keystore and passwords out of Git.
+
+* `SAP_ANDROID_KEYSTORE` points to the existing release keystore.
+* `SAP_ANDROID_ALIAS` selects its signing entry.
+* `SAP_ANDROID_STORE_PASS` and `SAP_ANDROID_KEY_PASS` hold the store and entry passwords.
+
+Run `build-android.bat` and `.local\python\python.exe -I tools\validation\android.py --release`. Check the signer fingerprint against your expected release certificate. Only use `dist/android/SwordAndPokerRecomp-android-arm64.apk` and its matching checksum from a successful release build. Partial settings, a missing keystore or an Android Debug certificate fail packaging. Review [third-party obligations](LICENSING.md) before distributing binaries.
 
 ## Observed results and limits
 
