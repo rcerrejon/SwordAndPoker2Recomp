@@ -1,0 +1,9 @@
+# Known issues and open validation
+
+* The result is a scoped Windows MVP. Only one ARMv6 build, one PC, the first floor and the start of B02F were exercised. New versions can have different imports. Other bundle identifiers are reported but blocked. The validator also conservatively rejects any encrypted slice.
+* Upstream logs unresolved dyld_stub_binder and ___mb_cur_max support-library references, __cxa_atexit stubs, an IBFirstResponder replacement warning, VIEWING_GAMMA lookups and partial AudioSession APIs. These did not stop the tested session. No claim is made for unrelated paths.
+* Original MP3 and CAF playback is a targeted AudioFile and AudioQueue extension. It uses full-file decoding and packet indexing. Long sessions, track-loop boundaries, device removal, background playback and audible fidelity need observation. No volume or mute state is changed outside the backend process.
+* High-DPI, initial landscape and swap interval requests depend on SDL and the driver. Multi-monitor transitions, a rotated game and precise frame pacing remain unverified. Only one active mouse touch is supported. A held card floats above the pointer as designed by the guest.
+* Settings are saved after validation and before execution. Use --windowed, --fit, --filter linear, --vsync and --volume 100 to reset display and gain choices. Mute is temporary. Host logs include guest diagnostics and may include local paths. Never publish raw logs or captures without review.
+* ZIP and Mach-O checks are structural and limited. Run only trusted software. This is not a general IPA validator or an isolation boundary. The runtime shares the install folder with its sandbox. Use a writable directory.
+* The Rust executable and library share a debug symbol output name in upstream Cargo. The release executable built successfully. No Windows signing, external distribution clearance or clean second-PC test has been performed.

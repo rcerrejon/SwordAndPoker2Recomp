@@ -1,0 +1,10 @@
+# Windows roadmap
+
+The MVP gate is a real playable session, repeated startup, audio output, save/restore and a portable distribution without game files. See PROGRESS.md for the evidence and criteria.
+
+1. Extend the verified Mystic Forest B01F clear, B02F reload and independent slot B check with later-floor mechanics on the QA copy.
+2. Measure a longer play session for audio buffer continuity and memory growth. Check different device sample rates and listen for artifacts.
+3. Check mixed-DPI displays, alternate GPU drivers and a fresh Windows 11 PC without development tools. Compare with original hardware when available.
+4. Split general fixes into independently testable upstream proposals. Review full corresponding-source and dependency obligations before any publication. Do not send patches or binaries without authorization.
+
+Android ARM64, Linux x64 and WebAssembly are future considerations only. No non-Windows deliverable is in this milestone.

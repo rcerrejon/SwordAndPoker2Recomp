@@ -1,0 +1,944 @@
+diff --git a/src/audio.rs b/src/audio.rs
+index fd8b35c..5f8ce0d 100644
+--- a/src/audio.rs
++++ b/src/audio.rs
+@@ -96,6 +96,13 @@ impl AudioFile {
+         }
+     }
+ 
++    pub fn compressed(&self) -> Option<(&symphonia_formats::Encoded, &[u8])> {
++        match &self.0 {
++            AudioFileInner::Symphonia(pcm) => Some((pcm.encoded.as_ref()?, &pcm.bytes)),
++            _ => None,
++        }
++    }
++
+     pub fn audio_description(&self) -> AudioDescription {
+         match self.0 {
+             AudioFileInner::Wave(ref wave_reader) => {
+diff --git a/src/audio/openal.rs b/src/audio/openal.rs
+index e7539d4..946e61a 100644
+--- a/src/audio/openal.rs
++++ b/src/audio/openal.rs
+@@ -77,6 +77,22 @@ impl OpenALContext {
+         // check ourselves.
+         let ret = unsafe { al_sys::alcMakeContextCurrent(self.context) };
+         assert!(ret == ALC_TRUE);
++        static GAIN: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
++        let gain = *GAIN.get_or_init(|| {
++            std::env::var("SAP_VOLUME")
++                .ok()
++                .and_then(|v| v.parse::<u8>().ok())
++                .unwrap_or(100)
++                .min(100) as f32
++                / 100.0
++        });
++        unsafe {
++            al_sys::alListenerf(0x100A /* AL_GAIN */, gain)
++        };
++        static FIRST: std::sync::Once = std::sync::Once::new();
++        FIRST.call_once(|| {
++            log!("OpenAL output initialized, gain {}", gain);
++        });
+         OpenAL {
+             _al_lifetime: PhantomData,
+         }
+diff --git a/src/audio/symphonia_formats.rs b/src/audio/symphonia_formats.rs
+index ec53943..35181ff 100644
+--- a/src/audio/symphonia_formats.rs
++++ b/src/audio/symphonia_formats.rs
+@@ -18,7 +18,15 @@ use symphonia::core::codecs::audio::well_known::{
+ use symphonia::core::io::MediaSourceStream;
+ 
+ /// PCM data decoded from an miscellaneous format file.
++pub struct Encoded {
++    pub mp3: bool,
++    pub data: Vec<u8>,
++    // Cumulative (compressed, PCM) offsets, including a sentinel.
++    pub offsets: Vec<(usize, usize)>,
++}
++
+ pub struct SymphoniaDecodedToPcm {
++    pub encoded: Option<Encoded>,
+     /// 16-bit little-endian PCM samples, grouped in frames (one sample per
+     /// channel in each frame).
+     pub bytes: Vec<u8>,
+@@ -69,6 +77,12 @@ pub fn decode_symphonia_to_pcm(file: Cursor<Vec<u8>>) -> Result<SymphoniaDecoded
+         .make_audio_decoder(audio_codec_params, &Default::default())
+         .map_err(|_| ())?;
+ 
++    let mp3 = audio_codec_params.codec == CODEC_ID_MP3;
++    let mut encoded = (mp3 || audio_codec_params.codec == CODEC_ID_ADPCM_IMA_QT).then(|| Encoded {
++        mp3,
++        data: vec![],
++        offsets: vec![(0, 0)],
++    });
+     let mut out_pcm = Vec::<u8>::new();
+     let mut audio_spec: Option<AudioSpec> = None;
+     {
+@@ -110,10 +124,28 @@ pub fn decode_symphonia_to_pcm(file: Cursor<Vec<u8>>) -> Result<SymphoniaDecoded
+             decoded_packet.copy_bytes_to_vec_interleaved_as::<i16>(tmp_raw_s16_buf);
+ 
+             out_pcm.extend_from_slice(tmp_raw_s16_buf);
++            if let Some(raw) = &mut encoded {
++                raw.data.extend_from_slice(&packet.data);
++                if raw.mp3 {
++                    raw.offsets.push((raw.data.len(), out_pcm.len()));
++                }
++            }
+         }
+     }
+     let audio_spec = audio_spec.ok_or(())?;
++    if let Some(raw) = &mut encoded {
++        if !raw.mp3 {
++            let stride = audio_spec.channels().count() * 34;
++            if stride == 0 || raw.data.len() % stride != 0 {
++                return Err(());
++            }
++            raw.offsets = (0..=raw.data.len() / stride)
++                .map(|i| (i * stride, i * stride / 34 * 128))
++                .collect();
++        }
++    }
+     Ok(SymphoniaDecodedToPcm {
++        encoded,
+         bytes: out_pcm,
+         sample_rate: audio_spec.rate(),
+         channels: audio_spec.channels().count().try_into().unwrap(),
+diff --git a/src/frameworks/audio_toolbox/audio_file.rs b/src/frameworks/audio_toolbox/audio_file.rs
+index 8734135..1bcc5f0 100644
+--- a/src/frameworks/audio_toolbox/audio_file.rs
++++ b/src/frameworks/audio_toolbox/audio_file.rs
+@@ -291,6 +291,63 @@ pub fn AudioFileGetProperty(
+         .get_mut(&in_audio_file)
+         .unwrap();
+ 
++    if let Some((raw, _)) = host_object.audio_file.compressed() {
++        let info = host_object.audio_file.audio_description();
++        let stride = if raw.mp3 {
++            0
++        } else {
++            info.channels_per_frame * 34
++        };
++        let maximum = raw
++            .offsets
++            .windows(2)
++            .map(|w| w[1].0 - w[0].0)
++            .max()
++            .unwrap_or(0) as u32;
++        match in_property_id {
++            kAudioFilePropertyDataFormat => {
++                let desc = AudioStreamBasicDescription {
++                    sample_rate: info.sample_rate,
++                    format_id: if raw.mp3 {
++                        fourcc(b".mp3")
++                    } else {
++                        fourcc(b"ima4")
++                    },
++                    format_flags: 0,
++                    bytes_per_packet: stride,
++                    frames_per_packet: if !raw.mp3 {
++                        64
++                    } else if info.sample_rate >= 32000.0 {
++                        1152
++                    } else {
++                        576
++                    },
++                    bytes_per_frame: 0,
++                    channels_per_frame: info.channels_per_frame,
++                    bits_per_channel: 0,
++                    _reserved: 0,
++                };
++                log_once!("Reporting original compressed AudioFile packets");
++                env.mem.write(out_property_data.cast(), desc);
++                return 0;
++            }
++            kAudioFilePropertyAudioDataByteCount => {
++                env.mem
++                    .write(out_property_data.cast(), raw.data.len() as u64);
++                return 0;
++            }
++            kAudioFilePropertyAudioDataPacketCount => {
++                env.mem
++                    .write(out_property_data.cast(), (raw.offsets.len() - 1) as u64);
++                return 0;
++            }
++            kAudioFilePropertyPacketSizeUpperBound => {
++                env.mem.write(out_property_data.cast(), maximum);
++                return 0;
++            }
++            _ => (),
++        }
++    }
+     match in_property_id {
+         kAudioFilePropertyFileFormat => {
+             let bundle_id = env.bundle.bundle_identifier();
+@@ -372,7 +429,7 @@ fn AudioFileReadPacketData(
+     in_audio_file: AudioFileID,
+     in_use_cache: bool,
+     out_num_bytes: MutPtr<u32>,
+-    out_packet_descriptions: MutVoidPtr, // unimplemented
++    out_packet_descriptions: MutVoidPtr,
+     in_starting_packet: i64,
+     io_num_packets: MutPtr<u32>,
+     out_buffer: MutVoidPtr,
+@@ -395,23 +452,59 @@ pub fn AudioFileReadPackets(
+     in_audio_file: AudioFileID,
+     in_use_cache: bool,
+     out_num_bytes: MutPtr<u32>,
+-    out_packet_descriptions: MutVoidPtr, // unimplemented
++    out_packet_descriptions: MutVoidPtr,
+     in_starting_packet: i64,
+     io_num_packets: MutPtr<u32>,
+     out_buffer: MutVoidPtr,
+ ) -> OSStatus {
+     return_if_null!(in_audio_file);
+ 
+-    // Variable-size packets are not implemented currently. When they are,
+-    // this parameter should be a `MutPtr<AudioStreamPacketDescription>`.
+-    if !out_packet_descriptions.is_null() {
+-        log!("Warning: ignoring non-null out_packet_descriptions in AudioFileReadPackets()");
+-    }
+-
+     let host_object = State::get(&mut env.framework_state)
+         .audio_files
+         .get_mut(&in_audio_file)
+         .unwrap();
++    if let Some((raw, pcm)) = host_object.audio_file.compressed() {
++        let Ok(start) = usize::try_from(in_starting_packet) else {
++            return kAudioFileUnspecifiedError;
++        };
++        let limit = raw.offsets.len() - 1;
++        let first = start.min(limit);
++        let last = (first + env.mem.read(io_num_packets) as usize).min(limit);
++        let (a, pa) = raw.offsets[first];
++        let (b, pb) = raw.offsets[last];
++        env.mem.write(io_num_packets, (last - first) as u32);
++        env.mem.write(out_num_bytes, (b - a) as u32);
++        if a == b {
++            return 0;
++        }
++        let bytes = &raw.data[a..b];
++        env.mem
++            .bytes_at_mut(out_buffer.cast(), bytes.len() as u32)
++            .copy_from_slice(bytes);
++        if !out_packet_descriptions.is_null() {
++            let desc = env
++                .mem
++                .bytes_at_mut(out_packet_descriptions.cast(), ((last - first) * 16) as u32);
++            for (record, pair) in desc
++                .chunks_exact_mut(16)
++                .zip(raw.offsets[first..=last].windows(2))
++            {
++                record[..8].copy_from_slice(&((pair[0].0 - a) as u64).to_le_bytes());
++                record[8..12].fill(0);
++                record[12..].copy_from_slice(&((pair[1].0 - pair[0].0) as u32).to_le_bytes());
++            }
++        }
++        // Keep decoder continuity across MP3 bit reservoirs. Only associate
++        // samples with the exact bytes read into a queue-owned buffer.
++        if raw.mp3 {
++            let decoded = (bytes.to_vec(), pcm[pa..pb].to_vec());
++            let queue = &mut env.framework_state.audio_toolbox.audio_queue;
++            if let Some(slot) = queue.music.get_mut(&out_buffer) {
++                *slot = Some(decoded);
++            }
++        }
++        return 0;
++    }
+     let packet_size = host_object.audio_file.packet_size_fixed();
+ 
+     let packets_to_read = env.mem.read(io_num_packets);
+diff --git a/src/frameworks/audio_toolbox/audio_queue.rs b/src/frameworks/audio_toolbox/audio_queue.rs
+index 2ddaee3..b83eac7 100644
+--- a/src/frameworks/audio_toolbox/audio_queue.rs
++++ b/src/frameworks/audio_toolbox/audio_queue.rs
+@@ -34,6 +34,7 @@ use std::collections::{HashMap, VecDeque};
+ 
+ #[derive(Default)]
+ pub struct State {
++    pub(super) music: HashMap<MutVoidPtr, Option<(Vec<u8>, Vec<u8>)>>,
+     audio_queues: HashMap<AudioQueueRef, AudioQueueHostObject>,
+ }
+ impl State {
+@@ -100,8 +101,7 @@ pub struct AudioQueueBuffer {
+     pub audio_data_byte_size: u32,
+     user_data: MutVoidPtr,
+     packet_description_capacity: u32,
+-    /// Should be a `MutPtr<AudioStreamPacketDescription>`, but that's not
+-    /// implemented yet.
++    /// Optional packed AudioStreamPacketDescription array, 16 bytes per entry.
+     _packet_descriptions: MutVoidPtr,
+     _packet_description_count: u32,
+ }
+@@ -276,11 +276,21 @@ fn AudioQueueAllocateBufferWithPacketDescriptions(
+     env: &mut Environment,
+     in_aq: AudioQueueRef,
+     in_buffer_byte_size: GuestUSize,
+-    _in_number_packet_desc: GuestUSize,
++    count: GuestUSize,
+     out_buffer: MutPtr<AudioQueueBufferRef>,
+ ) -> OSStatus {
+-    // TODO: support packet descriptions
+-    AudioQueueAllocateBuffer(env, in_aq, in_buffer_byte_size, out_buffer)
++    let Some(size) = count.checked_mul(16) else {
++        return kAudioQueueErr_InvalidBuffer;
++    };
++    let result = AudioQueueAllocateBuffer(env, in_aq, in_buffer_byte_size, out_buffer);
++    if result == 0 && size != 0 {
++        let ptr = env.mem.read(out_buffer);
++        let mut buf = env.mem.read(ptr);
++        buf.packet_description_capacity = count;
++        buf._packet_descriptions = env.mem.alloc(size);
++        env.mem.write(ptr, buf);
++    }
++    result
+ }
+ 
+ pub fn AudioQueueAllocateBuffer(
+@@ -318,6 +328,9 @@ pub fn AudioQueueAllocateBuffer(
+         _packet_description_count: 0,
+     });
+     host_object.buffers.push(buffer_ptr);
++    State::get(&mut env.framework_state)
++        .music
++        .insert(audio_data, None);
+     env.mem.write(out_buffer, buffer_ptr);
+ 
+     0 // success
+@@ -355,9 +368,8 @@ pub fn AudioQueueEnqueueBuffer(
+ ) -> OSStatus {
+     return_if_null!(in_aq);
+ 
+-    // Variable packet size unimplemented (no formats supported that need it).
+-    // We don't assert the count is 0 because we might get a useless one even
+-    // for formats that don't need it.
++    // MP3 playback uses the packet index from AudioFileReadPackets.
++    // Separate packet descriptions from external decoders are unsupported.
+ 
+     let host_object = State::get(&mut env.framework_state)
+         .audio_queues
+@@ -531,6 +543,7 @@ pub fn is_supported_audio_format(format: &AudioStreamBasicDescription) -> bool {
+         ..
+     } = format;
+     match format_id {
++        id if id == fourcc(b".mp3") => channels_per_frame == 2,
+         kAudioFormatAppleIMA4 => (channels_per_frame == 1) || (channels_per_frame == 2),
+         kAudioFormatLinearPCM => {
+             // TODO: support more PCM formats
+@@ -561,6 +574,7 @@ pub fn decode_buffer(
+         kAudioFormatAppleIMA4 => {
+             assert!(data_slice.len().is_multiple_of(34));
+             let mut out_pcm = Vec::<u8>::with_capacity((data_slice.len() / 34) * 64 * 2);
++            log_once!("Decoding original IMA4 queue");
+             let packets = data_slice.chunks(34);
+ 
+             if format.channels_per_frame == 1 {
+@@ -743,12 +757,33 @@ fn prime_audio_queue(env: &mut Environment, in_aq: AudioQueueRef) -> Result<(),
+             al_buffer
+         });
+ 
+-        let (al_format, al_frequency, data) = decode_buffer(
+-            &env.mem,
+-            &host_object.format,
+-            next_buffer.audio_data.cast(),
+-            next_buffer.audio_data_byte_size,
+-        );
++        let (al_format, al_frequency, data) = if host_object.format.format_id == fourcc(b".mp3") {
++            let ptr = next_buffer.audio_data;
++            let source = env
++                .mem
++                .bytes_at(ptr.cast(), next_buffer.audio_data_byte_size);
++            let Some(Some((encoded, samples))) = state.music.get(&ptr) else {
++                log!("MP3 buffer did not originate from AudioFileReadPackets");
++                return Err(());
++            };
++            if source != encoded {
++                log!("MP3 buffer changed before playback");
++                return Err(());
++            }
++            log_once!("Submitting decoded MP3 samples to OpenAL");
++            (
++                al::AL_FORMAT_STEREO16,
++                host_object.format.sample_rate as ALsizei,
++                samples.clone(),
++            )
++        } else {
++            decode_buffer(
++                &env.mem,
++                &host_object.format,
++                next_buffer.audio_data.cast(),
++                next_buffer.audio_data_byte_size,
++            )
++        };
+         unsafe {
+             context.BufferData(
+                 next_al_buffer,
+@@ -1073,10 +1108,8 @@ fn AudioQueueFreeBuffer(
+ ) -> OSStatus {
+     return_if_null!(in_aq);
+ 
+-    let host_object = State::get(&mut env.framework_state)
+-        .audio_queues
+-        .get_mut(&in_aq)
+-        .unwrap();
++    let state = State::get(&mut env.framework_state);
++    let host_object = state.audio_queues.get_mut(&in_aq).unwrap();
+ 
+     if host_object.buffer_queue.contains(&in_buffer) {
+         return kAudioQueueErr_BufferInQueue;
+@@ -1088,6 +1121,11 @@ fn AudioQueueFreeBuffer(
+         log_dbg!("Freeing buffer: {:?}", in_buffer);
+ 
+         let buffer = env.mem.read(in_buffer);
++        if !buffer._packet_descriptions.is_null() {
++            env.mem.free(buffer._packet_descriptions);
++        }
++        let address = buffer.audio_data;
++        state.music.remove(&address);
+         env.mem.free(buffer.audio_data);
+         env.mem.free(in_buffer.cast());
+ 
+@@ -1116,6 +1154,11 @@ pub fn AudioQueueDispose(
+ 
+     for buffer_ptr in host_object.buffers {
+         let buffer = env.mem.read(buffer_ptr);
++        if !buffer._packet_descriptions.is_null() {
++            env.mem.free(buffer._packet_descriptions);
++        }
++        let address = buffer.audio_data;
++        state.music.remove(&address);
+         env.mem.free(buffer.audio_data);
+         env.mem.free(buffer_ptr.cast());
+     }
+diff --git a/src/frameworks/core_foundation/cf_run_loop.rs b/src/frameworks/core_foundation/cf_run_loop.rs
+index f73f171..93f8466 100644
+--- a/src/frameworks/core_foundation/cf_run_loop.rs
++++ b/src/frameworks/core_foundation/cf_run_loop.rs
+@@ -26,6 +26,15 @@ pub fn CFRunLoopGetMain(env: &mut Environment) -> CFRunLoopRef {
+     msg_class![env; NSRunLoop mainRunLoop]
+ }
+ 
++fn CFRunLoopRun(env: &mut Environment) {
++    let current = CFRunLoopGetCurrent(env);
++    () = msg![env; current run];
++}
++
++fn CFRunLoopStop(env: &mut Environment, run_loop: CFRunLoopRef) {
++    crate::frameworks::foundation::ns_run_loop::stop_current_activation(env, run_loop);
++}
++
+ fn CFRunLoopRunInMode(
+     env: &mut Environment,
+     mode: CFRunLoopMode,
+@@ -64,6 +73,8 @@ pub const CONSTANTS: ConstantExports = &[
+ ];
+ 
+ pub const FUNCTIONS: FunctionExports = &[
++    export_c_func!(CFRunLoopRun()),
++    export_c_func!(CFRunLoopStop(_)),
+     export_c_func!(CFRunLoopGetCurrent()),
+     export_c_func!(CFRunLoopGetMain()),
+     export_c_func!(CFRunLoopRunInMode(_, _, _)),
+diff --git a/src/frameworks/foundation/ns_run_loop.rs b/src/frameworks/foundation/ns_run_loop.rs
+index f473e09..8c4e6da 100644
+--- a/src/frameworks/foundation/ns_run_loop.rs
++++ b/src/frameworks/foundation/ns_run_loop.rs
+@@ -49,7 +49,19 @@ pub struct ThreadLocalState {
+     run_loop: id,
+ }
+ 
++pub fn stop_current_activation(env: &mut Environment, run_loop: id) {
++    if let Some(stop) = env
++        .objc
++        .borrow_mut::<NSRunLoopHostObject>(run_loop)
++        .stops
++        .last_mut()
++    {
++        *stop = true;
++    }
++}
++
+ struct NSRunLoopHostObject {
++    stops: Vec<bool>,
+     audio_units: Vec<AudioUnit>,
+     /// Weak reference. Audio queue must remove itself when destroyed (TODO).
+     /// They are in no particular order.
+@@ -333,6 +345,10 @@ pub fn run_run_loop(
+         }
+     }
+ 
++    env.objc
++        .borrow_mut::<NSRunLoopHostObject>(run_loop)
++        .stops
++        .push(false);
+     let is_main_run_loop = env.current_thread == 0;
+ 
+     loop {
+@@ -342,7 +358,7 @@ pub fn run_run_loop(
+         // From the CATransaction docs:
+         //  "Implicit transactions are created automatically when the layer
+         //  tree is modified by a thread without an active transaction and are
+-        //  committed automatically when the thread’s runloop next iterates."
++        //  committed automatically when the threadâ€™s runloop next iterates."
+         ca_transaction::ThreadLocalState::commit_implicit_transaction(env);
+ 
+         // We want to process those only on the main run loop
+@@ -459,7 +475,14 @@ pub fn run_run_loop(
+         let limit = Duration::from_millis(1000 / 60);
+         env.sleep(sleep_until.map_or(limit, |i| i.duration_since(Instant::now()).min(limit)));
+ 
+-        if single_iteration {
++        if single_iteration
++            || env
++                .objc
++                .borrow::<NSRunLoopHostObject>(run_loop)
++                .stops
++                .last()
++                == Some(&true)
++        {
+             break;
+         }
+ 
+@@ -478,6 +501,10 @@ pub fn run_run_loop(
+             }
+         }
+     }
++    env.objc
++        .borrow_mut::<NSRunLoopHostObject>(run_loop)
++        .stops
++        .pop();
+ }
+ 
+ /// Helper method for `mainRunLoop` and `currentRunLoop` NSThread class methods
+@@ -494,6 +521,7 @@ fn run_loop_for_thread(env: &mut Environment, this: Class, thread_id: ThreadId)
+             audio_queues: Vec::new(),
+             selector_objects: VecDeque::new(),
+             timers: Vec::new(),
++            stops: Vec::new(),
+         });
+         // TODO: is it OK to allocate static object for all threads,
+         // not only main one?
+diff --git a/src/frameworks/opengles/eagl.rs b/src/frameworks/opengles/eagl.rs
+index 32a0b5c..4aada66 100644
+--- a/src/frameworks/opengles/eagl.rs
++++ b/src/frameworks/opengles/eagl.rs
+@@ -526,7 +526,7 @@ unsafe fn read_renderbuffer(gles: &mut dyn GLES, mut pixel_buffer: Vec<u8>) -> (
+         pixel_buffer.as_mut_ptr() as *mut _,
+     );
+     log_dbg!(
+-        "glReadPixels(0, 0, {}, {}, …) took {:?}",
++        "glReadPixels(0, 0, {}, {}, ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦) took {:?}",
+         width,
+         height,
+         Instant::now().saturating_duration_since(before)
+@@ -602,11 +602,17 @@ unsafe fn present_renderbuffer(env: &mut Environment) {
+     );
+     // The texture will not have any mip levels so we must ensure the filter
+     // does not use them, else rendering will fail.
+-    gles.TexParameteri(
+-        gles11::TEXTURE_2D,
+-        gles11::TEXTURE_MIN_FILTER,
+-        gles11::LINEAR as _,
+-    );
++    static FILTER: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    let filter = *FILTER.get_or_init(|| {
++        if std::env::var("SAP_FILTER").as_deref() == Ok("nearest") {
++            gles11::NEAREST
++        } else {
++            gles11::LINEAR
++        }
++    });
++    for param in [gles11::TEXTURE_MIN_FILTER, gles11::TEXTURE_MAG_FILTER] {
++        gles.TexParameteri(gles11::TEXTURE_2D, param, filter as _);
++    }
+ 
+     // Clean up the framebuffer object since we no longer need it.
+     // This also sets the framebuffer bindings back to zero, so rendering
+@@ -680,6 +686,32 @@ unsafe fn present_renderbuffer(env: &mut Environment) {
+     // Draw the quad
+     present_frame(gles, viewport, rotation_matrix, virtual_cursor_visible_at);
+ 
++    static FIRST: std::sync::Once = std::sync::Once::new();
++    FIRST.call_once(|| {
++        log!("First EAGL presentation, viewport {:?}", viewport);
++    });
++    // Opt-in regression capture. Only the guest viewport, never the desktop.
++    static CAPTURE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *CAPTURE.get_or_init(|| std::env::var("SAP_QA").as_deref() == Ok("1"))
++        && std::fs::remove_file("capture.request").is_ok()
++    {
++        let (x, y, w, h) = viewport;
++        let alignment = get_int(gles, gles11::PACK_ALIGNMENT);
++        gles.PixelStorei(gles11::PACK_ALIGNMENT, 1);
++        let mut rgba = vec![0u8; w as usize * h as usize * 4];
++        gles.ReadPixels(
++            x as _,
++            y as _,
++            w as _,
++            h as _,
++            gles11::RGBA,
++            gles11::UNSIGNED_BYTE,
++            rgba.as_mut_ptr().cast(),
++        );
++        gles.PixelStorei(gles11::PACK_ALIGNMENT, alignment);
++        std::fs::write("capture.rgba", rgba).unwrap();
++        log!("QA capture {}x{}", w, h);
++    }
+     // Clean up the texture
+     gles.DeleteTextures(1, &texture);
+ 
+diff --git a/src/frameworks/uikit/ui_font.rs b/src/frameworks/uikit/ui_font.rs
+index bbbc43b..233ddd7 100644
+--- a/src/frameworks/uikit/ui_font.rs
++++ b/src/frameworks/uikit/ui_font.rs
+@@ -11,7 +11,7 @@ use crate::frameworks::core_graphics::cg_bitmap_context::CGBitmapContextDrawer;
+ use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
+ use crate::frameworks::foundation::ns_string::to_rust_string;
+ use crate::frameworks::foundation::NSInteger;
+-use crate::objc::{autorelease, id, msg, objc_classes, ClassExports, HostObject};
++use crate::objc::{id, msg, objc_classes, Class, ClassExports, HostObject};
+ use crate::Environment;
+ use std::collections::HashMap;
+ use std::ops::Range;
+@@ -19,6 +19,7 @@ use std::ops::Range;
+ #[derive(Default)]
+ pub(super) struct State {
+     fonts: HashMap<FontKind, Font>,
++    instances: HashMap<(Class, FontKind, u32), id>,
+     sans_regular_ja: Option<Font>,
+     sans_bold_ja: Option<Font>,
+ }
+@@ -65,6 +66,15 @@ struct UIFontHostObject {
+ }
+ impl HostObject for UIFontHostObject {}
+ 
++// Keep an owning reference to shared immutable fonts across pool drains.
++fn shared_font(env: &mut Environment, class: Class, font: UIFontHostObject) -> id {
++    let key = (class, font.kind, font.size.to_bits());
++    let cache = &mut env.framework_state.uikit.ui_font.instances;
++    *cache
++        .entry(key)
++        .or_insert_with(|| env.objc.alloc_object(class, Box::new(font), &mut env.mem))
++}
++
+ /// Line break mode.
+ ///
+ /// This is put here for convenience since it's font-related.
+@@ -114,24 +124,21 @@ pub const CLASSES: ClassExports = objc_classes! {
+         size,
+         kind: FontKind::SansRegular,
+     };
+-    let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
+-    autorelease(env, new)
++    shared_font(env, this, host_object)
+ }
+ + (id)boldSystemFontOfSize:(CGFloat)size {
+     let host_object = UIFontHostObject {
+         size,
+         kind: FontKind::SansBold,
+     };
+-    let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
+-    autorelease(env, new)
++    shared_font(env, this, host_object)
+ }
+ + (id)italicSystemFontOfSize:(CGFloat)size {
+     let host_object = UIFontHostObject {
+         size,
+         kind: FontKind::SansItalic,
+     };
+-    let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
+-    autorelease(env, new)
++    shared_font(env, this, host_object)
+ }
+ + (id)fontWithName:(id)fontName // NSString*
+             size:(CGFloat)fontSize {
+@@ -143,8 +150,7 @@ pub const CLASSES: ClassExports = objc_classes! {
+         }),
+         size: fontSize,
+     };
+-    let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
+-    autorelease(env, new)
++    shared_font(env, this, host_object)
+ }
+ 
+ - (CGFloat)ascender {
+diff --git a/src/gles/gles1_on_gl2.rs b/src/gles/gles1_on_gl2.rs
+index 8f99107..0bbc649 100644
+--- a/src/gles/gles1_on_gl2.rs
++++ b/src/gles/gles1_on_gl2.rs
+@@ -735,6 +735,12 @@ impl GLES for GLES1OnGL2<'_> {
+         gl21::EnableClientState(array);
+     }
+     unsafe fn DisableClientState(&mut self, array: GLenum) {
++        // GL_POINT_SIZE_ARRAY_OES is always disabled on this GL2 path.
++        // Resetting it requires no host call. Enabling it is still unsupported.
++        if array == 0x8B9C {
++            log_once!("Ignored reset of inactive GL_POINT_SIZE_ARRAY_OES");
++            return;
++        }
+         if CAPABILITIES.contains(&array) {
+             log_dbg!(
+                 "Tolerating glDisableClientState({:#x}) of a capability",
+diff --git a/src/window.rs b/src/window.rs
+index d4eae99..6f88798 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -228,6 +228,8 @@ pub struct Window {
+     /// Copy of `fullscreen` on [Options]. Note that this is meaningless when
+     /// [Self::rotatable_fullscreen] returns [true].
+     fullscreen: bool,
++    mouse_touch: bool,
++    integer_scale: bool,
+     scale_hack: NonZeroU32,
+     internal_gl_ins: Option<Box<dyn GLESContext>>,
+     splash_image: Option<Image>,
+@@ -262,6 +264,7 @@ impl Window {
+         launch_image: Option<Image>,
+         options: &Options,
+     ) -> Window {
++        sdl2::hint::set("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+         let sdl_ctx = sdl2::init().unwrap();
+         let video_ctx = sdl_ctx.video().unwrap();
+ 
+@@ -314,6 +317,7 @@ impl Window {
+             let (width, height) = video_ctx.display_bounds(0).unwrap().size();
+             let window = video_ctx
+                 .window(title, width, height)
++                .resizable()
+                 .fullscreen_desktop()
+                 .opengl()
+                 .build()
+@@ -324,6 +328,7 @@ impl Window {
+                 size_for_orientation(device_family, device_orientation, scale_hack);
+             let window = video_ctx
+                 .window(title, width, height)
++                .resizable()
+                 .position_centered()
+                 .opengl()
+                 .build()
+@@ -377,6 +382,8 @@ impl Window {
+             #[cfg(target_os = "macos")]
+             viewport_y_offset: 0,
+             fullscreen,
++            mouse_touch: false,
++            integer_scale: env::var("SAP_INTEGER").as_deref() == Ok("1"),
+             scale_hack,
+             internal_gl_ins: None,
+             splash_image: launch_image,
+@@ -450,8 +457,7 @@ impl Window {
+                 window.viewport()
+             };
+             // normalize to unit square centred on origin
+-            let x = (in_x - vx as f32) / vw as f32 - 0.5;
+-            let y = (in_y - vy as f32) / vh as f32 - 0.5;
++            let [x, y] = normalize((vx, vy, vw, vh), in_x, in_y);
+             // rotate
+             let matrix = window.rotation_matrix().inverse().unwrap();
+             let [x, y] = matrix.transform([x, y]);
+@@ -513,6 +519,56 @@ impl Window {
+                 break;
+             };
+ 
++            match event {
++                E::KeyDown {
++                    keycode: Some(sdl2::keyboard::Keycode::Return),
++                    keymod,
++                    repeat: false,
++                    ..
++                } if keymod
++                    .intersects(sdl2::keyboard::Mod::LALTMOD | sdl2::keyboard::Mod::RALTMOD) =>
++                {
++                    use sdl2::video::FullscreenType;
++                    let mode = if self.fullscreen {
++                        FullscreenType::Off
++                    } else {
++                        FullscreenType::Desktop
++                    };
++                    match self.window.set_fullscreen(mode) {
++                        Ok(()) => {
++                            self.fullscreen = !self.fullscreen;
++                            log!("Fullscreen: {}", self.fullscreen);
++                        }
++                        Err(e) => {
++                            log!("Fullscreen failed: {}", e);
++                        }
++                    }
++                    continue;
++                }
++                E::MouseButtonDown {
++                    x,
++                    y,
++                    mouse_btn: MouseButton::Left,
++                    ..
++                } => {
++                    self.mouse_touch = inside(self.viewport(), x, y);
++                    if !self.mouse_touch {
++                        continue;
++                    }
++                }
++                E::MouseMotion { mousestate, .. } if mousestate.left() && !self.mouse_touch => {
++                    continue
++                }
++                E::MouseButtonUp {
++                    mouse_btn: MouseButton::Left,
++                    ..
++                } => {
++                    if !std::mem::take(&mut self.mouse_touch) {
++                        continue;
++                    }
++                }
++                _ => {}
++            }
+             // Virtual accelerometer
+             match event {
+                 E::MouseButtonDown {
+@@ -543,7 +599,11 @@ impl Window {
+             }
+ 
+             self.event_queue.push_back(match event {
+-                E::Quit { .. } => Event::Quit,
++                E::Quit { .. }
++                | E::KeyDown {
++                    keycode: Some(sdl2::keyboard::Keycode::Escape),
++                    ..
++                } => Event::Quit,
+                 E::MouseButtonDown {
+                     x,
+                     y,
+@@ -551,7 +611,9 @@ impl Window {
+                     ..
+                 } => {
+                     let coords = transform_input_coords(self, (x as f32, y as f32), false);
+-                    log_dbg!("MouseButtonDown x {}, y {}, coords {:?}", x, y, coords);
++                    if env::var_os("SAP_DEBUG").is_some() {
++                        log!("Mouse down ({}, {}) -> {:?}", x, y, coords);
++                    }
+                     Event::TouchesDown(HashMap::from([(FingerId::Mouse, coords)]))
+                 }
+                 E::MouseMotion {
+@@ -568,7 +630,9 @@ impl Window {
+                     ..
+                 } => {
+                     let coords = transform_input_coords(self, (x as f32, y as f32), false);
+-                    log_dbg!("MouseButtonUp x {}, y {}, coords {:?}", x, y, coords);
++                    if env::var_os("SAP_DEBUG").is_some() {
++                        log!("Mouse up ({}, {}) -> {:?}", x, y, coords);
++                    }
+                     Event::TouchesUp(HashMap::from([(FingerId::Mouse, coords)]))
+                 }
+                 E::ControllerDeviceAdded { which, .. } => {
+@@ -1159,6 +1223,10 @@ impl Window {
+         }
+ 
+         let gl_ctx = self.window.gl_create_context()?;
++        let sync = env::var("SAP_VSYNC").as_deref() != Ok("0");
++        if let Err(e) = self.video_ctx.gl_set_swap_interval(i32::from(sync)) {
++            log!("Unable to set VSync: {}", e);
++        }
+ 
+         Ok(GLContext(gl_ctx))
+     }
+@@ -1362,28 +1430,11 @@ impl Window {
+     pub fn viewport(&self) -> (u32, u32, u32, u32) {
+         let (app_width, app_height) =
+             size_for_orientation(self.device_family, self.device_orientation, self.scale_hack);
+-        if !self.fullscreen && !Self::rotatable_fullscreen() {
+-            return (0, 0, app_width, app_height);
+-        }
+-
+-        let (screen_width, screen_height) = self.window.drawable_size();
+-
+-        let app_aspect = app_width as f32 / app_height as f32;
+-        let screen_aspect = screen_width as f32 / screen_height as f32;
+-        let (scaled_width, scaled_height) = if app_aspect < screen_aspect {
+-            (
+-                (screen_height as f32 * app_aspect).round() as u32,
+-                screen_height,
+-            )
+-        } else {
+-            (
+-                screen_width,
+-                (screen_width as f32 / app_aspect).round() as u32,
+-            )
+-        };
+-        let x = (screen_width - scaled_width) / 2;
+-        let y = (screen_height - scaled_height) / 2;
+-        (x, y, scaled_width, scaled_height)
++        fit(
++            self.window.drawable_size(),
++            (app_width, app_height),
++            self.integer_scale,
++        )
+     }
+ 
+     /// Special offset to add to y co-ordinates, only when drawing to screen.
+@@ -1393,7 +1444,68 @@ impl Window {
+         #[cfg(not(target_os = "macos"))]
+         return 0;
+     }
++}
+ 
++fn normalize((vx, vy, vw, vh): (u32, u32, u32, u32), x: f32, y: f32) -> [f32; 2] {
++    [
++        (x - vx as f32) / vw as f32 - 0.5,
++        (y - vy as f32) / vh as f32 - 0.5,
++    ]
++}
++
++#[cfg(test)]
++mod sap_tests {
++    use super::*;
++    #[test]
++    fn viewport_and_input() {
++        let v = fit((1920, 1080), (320, 480), false);
++        assert_eq!(v, (600, 0, 720, 1080));
++        assert_eq!(normalize(v, 960., 540.), [0., 0.]);
++        assert_eq!(normalize(v, 600., 0.), [-0.5, -0.5]);
++        assert!(!inside(v, 599, 400));
++        assert!(!inside(v, 1320, 400));
++        assert!(inside(v, 1319, 1079));
++        assert!(!inside(v, 700, -1));
++        assert_eq!(fit((1920, 1080), (320, 480), true), (640, 60, 640, 960));
++        assert_eq!(fit((480, 900), (480, 320), false), (0, 290, 480, 320));
++        assert_eq!(fit((240, 160), (480, 320), true), (0, 0, 240, 160));
++    }
++}
++
++fn inside((x, y, w, h): (u32, u32, u32, u32), px: i32, py: i32) -> bool {
++    (x..x + w).contains(&(px as u32)) && (y..y + h).contains(&(py as u32))
++}
++
++fn fit(
++    (sw, sh): (u32, u32),
++    (app_width, app_height): (u32, u32),
++    integer: bool,
++) -> (u32, u32, u32, u32) {
++    let (screen_width, screen_height) = (sw.max(1), sh.max(1));
++    let scale = (screen_width / app_width).min(screen_height / app_height);
++    if integer && scale > 0 {
++        let (w, h) = (app_width * scale, app_height * scale);
++        return ((screen_width - w) / 2, (screen_height - h) / 2, w, h);
++    }
++    let app_aspect = app_width as f32 / app_height as f32;
++    let screen_aspect = screen_width as f32 / screen_height as f32;
++    let (scaled_width, scaled_height) = if app_aspect < screen_aspect {
++        (
++            (screen_height as f32 * app_aspect).round() as u32,
++            screen_height,
++        )
++    } else {
++        (
++            screen_width,
++            (screen_width as f32 / app_aspect).round() as u32,
++        )
++    };
++    let x = (screen_width - scaled_width) / 2;
++    let y = (screen_height - scaled_height) / 2;
++    (x, y, scaled_width.max(1), scaled_height.max(1))
++}
++
++impl Window {
+     /// Transformation matrix for transforming between the window's co-ordinate
+     /// space and the app's original co-ordinate space when rotation is in use
+     /// (see [Self::rotate_device]). This returns a matrix appropriate for
