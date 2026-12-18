@@ -1,10 +1,22 @@
 # SwordAndPokerRecomp
 
-Windows x64 compatibility host for the original Sword & Poker 2. Bring your own authorized IPA. This project runs the original ARM instructions with a patched build of [touchHLE v0.3.0](https://github.com/touchHLE/touchHLE/tree/v0.3.0). It contains no game data.
+Run the original Sword & Poker 2 on Windows x64 or Android with a patched build of [touchHLE v0.3.0](https://github.com/touchHLE/touchHLE/tree/v0.3.0). Supply your own authorized, unencrypted IPA. The repository contains source code and runtime patches only.
 
-**Verified scope** — version 1.0, ARMv6 on Windows 11 with an RTX 4090. Testing covered the title, menus, mouse-driven combat, a full clear of Mystic Forest B01F and a restart into B02F with 141 gems. Audio output and mute were measured. Full campaign completion, multiplayer and subjective audio fidelity remain unverified. See [compatibility](docs/COMPATIBILITY.md).
+## Build on Windows
 
-## Play
+| Target | Command | Local output | Guide |
+|---|---|---|---|
+| Windows x64 | `build.bat` | `dist/windows-x64/SwordAndPokerRecomp.exe` | [Windows setup](docs/BUILD_WINDOWS.md) |
+| Android ARM64 | `build-android.bat` | `dist/android/SwordAndPokerRecomp-arm64-v8a.apk` | [Android setup](docs/ANDROID.md) |
+| Android emulator | `build-android.bat x86_64` | `dist/android/SwordAndPokerRecomp-x86_64.apk` | [Emulator notes](docs/ANDROID.md#observed-results-and-limits) |
+
+The first build downloads dependencies. To run the Windows version from this checkout, put your IPA at `game-input/SwordAndPoker2.ipa` and run `run.bat`. The script also recognizes `sw2.ipa` in the repository root.
+
+## Android
+
+Install the ARM64 test APK, choose **Select IPA**, then **Launch**. Android accepts the [verified v1.0 archive](docs/COMPATIBILITY.md#tested-material). **Save backups** stores all slots privately on the device. Uninstalling removes the imported IPA, saves and backups.
+
+## Play on Windows
 
 Extract the complete portable ZIP to a writable folder. Keep the executable, python, tools and runtime together. Double-click SwordAndPokerRecomp.exe and select or drop the IPA. Choose volume and fullscreen, then Launch. You can also drop an IPA directly on the executable. Use only trusted inputs.
 
@@ -31,6 +43,8 @@ SwordAndPokerRecomp.exe --ipa "D:\Games\SwordAndPoker2.ipa" --debug --log-file "
 
 Reports are written under reports in the calling directory. Logs and settings are relative to the installed executable. Keep runtime/touchHLE_sandbox when updating. The launcher can open the save and log folders. Do not copy a used installation as a clean build.
 
-## Build from source
+## Compatibility and licensing
 
-Run build.bat, test.bat and run.bat in the repository. The last command checks game-input/SwordAndPoker2.ipa then sw2.ipa, or opens the selector. Use run.bat --ipa "path" for another location. See [Windows build](docs/BUILD_WINDOWS.md) and [licenses](docs/LICENSING.md). The host is MIT. The runtime patch is MPL-2.0 and the linked runtime executable is GPL-3.0-or-later. The ZIP is intended for local use.
+Windows testing covered Mystic Forest B01F, save recovery on B02F, mouse input, audio output and mute. Android emulator testing covered the first battle, touch input and save recovery with ANGLE. Full campaign completion and multiplayer remain unverified. See [test results](docs/PROGRESS.md) and [known issues](docs/KNOWN_ISSUES.md).
+
+The host is MIT. Runtime patches are MPL-2.0 and the linked runtime is GPL-3.0-or-later. Builds are for local testing. Review the [license inventory](docs/LICENSING.md) before distributing binaries.

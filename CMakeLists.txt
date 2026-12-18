@@ -28,7 +28,7 @@ install(FILES "${crt}/msvcp140.dll" "${crt}/vcruntime140.dll" "${crt}/vcruntime1
     DESTINATION runtime)
 install(FILES .local/research/touchHLE/LICENSE DESTINATION runtime RENAME MPL-2.0.txt)
 install(FILES .local/research/touchHLE/vendor/openal-soft/COPYING DESTINATION runtime RENAME COPYING.OpenAL.txt)
-install(FILES docs/LICENSING.md docs/BUILD_WINDOWS.md docs/COMPATIBILITY.md DESTINATION docs)
+install(FILES docs/LICENSING.md docs/BUILD_WINDOWS.md docs/COMPATIBILITY.md docs/ANDROID.md DESTINATION docs)
 install(FILES patches/touchhle.patch DESTINATION patches)
 enable_testing()
 add_executable(audio_meter tests/audio_meter.cpp)

@@ -18,4 +18,16 @@ Verified on the supplied v1.0 ARMv6 archive and one Windows x64 machine. A pass 
 | M11 | Run a self-contained x64 package without game files | Verified locally | Manifest ZIP, CRC and sidecar, unpacked run on this PC. Loaded test save copied only after extraction | Not externally released | Test on clean Windows |
 | M12 | Repeat launches and verify regression/shutdown behavior | Verified for first floor and smoke scope | Three starts from verified ZIP through slot resource load, three clean exits, window controls and settings. 277 FPS samples during floor run, median 30.0. Debug and Release each passed 2 CTest targets including 8 suite tests, plus 31 Rust tests | No soak test | Longer regression run |
 
-The last verified milestone is M12 within this scope. Next check long-session audio and memory on a separate test installation.
+Windows reached M12 within this scope. Long-session audio and memory testing remain open.
+
+## Android follow-up · 2026-12-18
+
+| Criterion | Status | Evidence | Next task |
+|---|---|---|---|
+| Build, sign and audit both APKs | Verified locally | build-android.bat for arm64-v8a and x86_64, v2/v3 signature checks and reports/android-validation.json | Test install on hardware |
+| Select, validate and retain a private IPA | Verified for v1.0 | System file picker, matching SHA-256 inside the emulator, five synthetic rejection tests and preserved previous import | Test a second document provider |
+| Render the menu and complete a touch-driven encounter | Verified on API 37 emulator using ANGLE | .local/android-arm-game.log and private straight, reward and cleared map captures. ARM64 translation, 396 samples, median 29.99 FPS | Test a physical ARM64 device with its default GPU driver |
+| Persist slot A and restore local backups | Verified on emulator | B01F, 17/24, 12 gems and one charge after restart, app update, private restore and x86_64 relaunch. Checksum failure tests passed | Repeat after later-floor progress |
+| Audio and lifecycle | Partial | OpenAL initialization, MP3 submission and IMA4 decoding in the log. Back and Home exit the guest. The emulator had audio disabled | Listen on a phone and exercise interruptions |
+
+The Android build also received a successful user report. The device model, driver and audio behavior were unspecified. The reproducible evidence above covers the emulator. Next record a physical ARM64 device run with audible output.

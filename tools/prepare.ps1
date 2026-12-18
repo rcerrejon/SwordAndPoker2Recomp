@@ -1,4 +1,5 @@
-# Windows dependency bootstrap. All caches and build products stay project-local.
+# Shared dependency bootstrap. All caches and build products stay project-local.
+param([switch]$Android)
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\.."
 $root = "$PWD\.local"
@@ -67,5 +68,16 @@ $env:CARGO_NET_GIT_FETCH_WITH_CLI = "true"
 $env:CARGO_TARGET_DIR = "$root\t"
 $env:CMAKE_BUILD_PARALLEL_LEVEL = '10'
 $env:CARGO_BUILD_JOBS = '12'
+if ($Android) {
+    $mobilePatch = "$PSScriptRoot\..\patches\touchhle-android.patch"
+    git -c core.safecrlf=false diff --quiet -- src/lib.rs src/paths.rs
+    if ($LASTEXITCODE -eq 0) {
+        git apply --whitespace=nowarn $mobilePatch
+        if ($LASTEXITCODE) { throw 'Android runtime patch failed' }
+    }
+    git -c core.safecrlf=false apply --reverse --check $mobilePatch
+    if ($LASTEXITCODE) { throw 'Android runtime differs from the patch. Preserve local changes.' }
+    return
+}
 cargo build --locked --release --bin touchHLE
 if ($LASTEXITCODE) { throw 'Runtime compilation failed' }

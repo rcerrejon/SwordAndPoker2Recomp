@@ -47,9 +47,11 @@ The first launch verifies and unpacks the portable ZIP. Subsequent launches reus
 Runtime source lives under .local/research/touchHLE at 8eb3418b3343bc1e3d1a330b55cb1d708a015721. Edit there, review git diff -- src inside that checkout and regenerate the tracked patch from the host root.
 
 ```bat
-git -C .local/research/touchHLE diff --output=../../../patches/touchhle.patch -- src
+git -C .local/research/touchHLE diff --output=../../../patches/touchhle.patch -- src ":(exclude)src/lib.rs" ":(exclude)src/paths.rs"
 git -C .local/research/touchHLE apply --cached --check ../../../patches/touchhle.patch
 test.bat
 ```
+
+The separate Android patch owns src/lib.rs and src/paths.rs. Regenerate it only from an Android-patched checkout using the same diff command with output patches/touchhle-android.patch and path arguments src/lib.rs src/paths.rs.
 
 The check uses an unmodified upstream index as the base. Keep notices and line endings intact. If a local patch conflicts, preserve your edits and compare against a clean pinned checkout. Do not overwrite an existing sandbox to troubleshoot. Cargo currently warns about colliding PDB names for the upstream library and executable. The portable ZIP does not ship PDBs.
