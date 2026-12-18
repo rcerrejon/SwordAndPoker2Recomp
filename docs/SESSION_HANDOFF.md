@@ -22,12 +22,19 @@ build-android.bat
 .local\python\python.exe -I tools\validation\android.py
 ```
 
-## GitHub Releases
+## RecompLauncher follow-up
 
-The README links to `windows-v1.0.0` and `android-v1.0.0`. The maintainer will create the releases. Keep dist ignored. Use the clean manifest ZIP and the ARM64 APK with their checksum files. The live Windows installation contains private state. Keep the Android development signing key local and review signing and licensing before publication.
+The repository became public during this session. The existing GitHub release `android-v1.0.0` carries both original packages. Its Windows ZIP predates the new profile. No release, catalog submission, pull request or push was made. Keep dist ignored and use only clean packages. The live Windows installation contains private state.
+
+The [profile](../recomplauncher.json) uses the existing read-only IPA argument. The Windows host and a separate MPL-2.0 touchHLE patch honor RECOMPLAUNCHER_DATA. The guest still reads the IPA directly. No setup step, self-updater or automatic save migration is needed. The catalog had no repository match, so the badge points to the homepage.
+
+Repeat the commands above plus `test.bat Debug` and the [schema check](BUILD_WINDOWS.md#recomplauncher-validation). The local smoke input was `sw2.ipa`. See [progress](PROGRESS.md) for results. RecompLauncher 0.95 Beta 2 on this PC did not show Settings → Developers. The smoke test exercises the profile contract independently. The launcher's file picker, backup and restore, and catalog installation remain unverified. No cloud data was sent.
+
+Android code 3 supports opt-in release signing. The local APK is development-signed. An isolated disposable signing test verified the release path. Do not distribute test packages. Preserve the existing key and plan for signature continuity before moving players to a production key.
 
 ## Next checks
 
-1. On a physical ARM64 device, record the Android version, GPU driver, touch behavior, audible music and effects, background transitions and private save recovery.
-2. On Windows, use an isolated QA installation to test longer play, memory growth and audio loops past B02F. The prior combat session meter peaked above unity. Listen for distortion.
-3. Review corresponding-source and dependency obligations in [Licensing](LICENSING.md) before publishing binary builds.
+1. With Developer tools available, add a clean extraction of the new Windows ZIP, inspect the Developer tab, pick the authorized IPA, change volume, play and verify the save and log buttons. Use an isolated test profile and keep private saves offline. Check whether the installed client accepts the IPA extension.
+2. On a physical ARM64 device, record the Android version, GPU driver, touch behavior, audible music and effects, background transitions and private save recovery.
+3. On Windows, use an isolated QA installation to test longer play, memory growth and audio loops past B02F. The prior combat session meter peaked above unity. Listen for distortion.
+4. Review corresponding-source and dependency obligations in [Licensing](LICENSING.md) before publishing binary builds. Follow [Android signing](ANDROID.md#recomplauncher-releases) and audit with `.local\python\python.exe -I tools\validation\android.py --release`.

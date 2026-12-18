@@ -35,3 +35,12 @@ The Android build also received a successful user report. The device model, driv
 ## Release preparation · 1.0.0
 
 The Windows CLI and Android manifest report 1.0.0. The portable Windows ZIP includes the runtime and companion files. Android now produces one ARM64 APK with version code 2 and debugging disabled. The former emulator target and its local APK were retired. The build rejects the old emulator argument. The Java input and backup tests, APK signature verification and ARM64 ELF audit passed. Gameplay evidence above predates the 1.0.0 packaging changes.
+
+## RecompLauncher integration · 2026-12-18
+
+| Criterion | Status and evidence | Remaining work |
+|---|---|---|
+| Recognize the original IPA and install the profile | Passed jsonschema validation against the [published schema](https://recomplauncher.com/schema/recomplauncher.json). Measured the [documented archive](COMPATIBILITY.md#tested-material) in read-only mode. The 87-file ZIP includes the exact profile beside the executable and excludes private data | Test Easy Setup in the client. The installed 0.95 Beta 2 UI lacked the documented Developers section |
+| Preserve standalone behavior and isolate managed data | Release and Debug each passed both CTest targets, nine Python tests and 31 Rust tests. Checked desktop and Big Picture defaults, every setting's argument syntax, encrypted input refusal and all three runtime patches against the pinned index | Verify launcher-driven backups and restores in an isolated offline session |
+| Reach guest slot selection from the packaged profile | ZIP SHA-256 `50110ee138837c801faa57c7b73e0b5b62c2ff99d813d7b31d0f0b3d983fe0ef`. The real guest smoke test passed with expanded profile arguments and environment, then three standalone sessions. All reached the guest save-slot resource after mouse input and exited with Escape. Wave peaks were 12574, 24346, 0 and 25522. The no-argument picker retained its separate settings | Client Play button, Linux, Proton, Steam Deck and macOS untested |
+| Validate Android release packaging | Code 3 built locally. Java import and backup tests, v2/v3 signatures and ARM64 ELF audit passed. A disposable key in a temporary build also passed the release path and audit. Incomplete credentials and a missing key were rejected. aapt2 reported the original launcher activity and ARM64 only | No production key used. Test an upgrade on hardware and an Android RecompLauncher install. Saves remain private |
