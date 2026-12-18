@@ -33,6 +33,13 @@ fs::path installDir() {
     return fs::path(file).parent_path();
 }
 
+wstring environment(const wchar_t* name) {
+    wchar_t value[32768];
+    auto length = GetEnvironmentVariableW(name, value, 32768);
+    if (length >= 32768) throw std::runtime_error("Environment value too long");
+    return wstring(value, length);
+}
+
 std::string stamp(bool file = false) {
     SYSTEMTIME t{};
     GetLocalTime(&t);
@@ -162,7 +169,7 @@ void settings(Options& o, const fs::path& file, bool save) {
 
 #include "launcher.hpp"
 
-int execute(Options& o, const fs::path& home) {
+int execute(Options& o, const fs::path& home, const fs::path& data, const fs::path& reports) {
     if (o.ipa.empty()) throw std::runtime_error("Specify --ipa followed by a file path");
     o.ipa = fs::absolute(o.ipa);
     if (!fs::is_regular_file(o.ipa)) throw std::runtime_error("IPA file not found");
@@ -170,21 +177,22 @@ int execute(Options& o, const fs::path& home) {
     Handle lock(CreateFileW(o.ipa.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (lock.value == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot lock IPA for reading");
-    if (o.log.empty()) o.log = home/"logs"/(stamp(true)+"-"+std::to_string(GetCurrentProcessId())+".log");
+    if (o.log.empty()) o.log = data/"logs"/(stamp(true)+"-"+std::to_string(GetCurrentProcessId())+".log");
     o.log = fs::absolute(o.log);
     if (o.log.extension() != L".log" && o.log.extension() != L".txt")
         throw std::runtime_error("Choose a .log or .txt log file");
     Log log(o.log, o.verbose || o.debug);
     log.write("Inspection started", true);
     int status = invoke(home/"python/python.exe", {L"-I", (home/"tools/ipa/inspect_ipa.py").native(),
-        L"--ipa", o.ipa.native(), L"--reports", (fs::current_path()/"reports").native()}, home, log, true);
+        L"--ipa", o.ipa.native(), L"--reports", reports.native()}, home, log, true);
     if (status || o.analyze) return status;
     const auto runtime = home/"runtime";
-    Handle instance(CreateFileW((runtime/"session.lock").c_str(), GENERIC_WRITE, 0, nullptr,
+    fs::create_directories(data/"runtime");
+    Handle instance(CreateFileW((data/"runtime/session.lock").c_str(), GENERIC_WRITE, 0, nullptr,
                                OPEN_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr));
     if (instance.value == INVALID_HANDLE_VALUE)
-        throw std::runtime_error("Runtime busy or installation directory is read-only");
-    settings(o, home/"config/settings.bin", true);
+        throw std::runtime_error("Runtime busy or data directory is read-only");
+    settings(o, data/"config/settings.bin", true);
     SetEnvironmentVariableW(L"SAP_VOLUME", std::to_wstring(o.mute ? 0 : o.volume).c_str());
     SetEnvironmentVariableW(L"SAP_INTEGER", o.integer ? L"1" : L"0");
     SetEnvironmentVariableW(L"SAP_FILTER", o.nearest ? L"nearest" : L"linear");
@@ -205,7 +213,15 @@ int wmain(int argc, wchar_t** argv) {
     Options o;
     try {
         auto home = installDir();
-        settings(o, home/"config/settings.bin", false);
+        const fs::path managed = environment(L"RECOMPLAUNCHER_DATA");
+        if (!managed.empty() && !managed.is_absolute())
+            throw std::runtime_error("RECOMPLAUNCHER_DATA must be an absolute path");
+        const auto& data = managed.empty() ? home : managed;
+        settings(o, data/"config/settings.bin", false);
+        if (!managed.empty()) {
+            const auto mode = environment(L"RECOMPLAUNCHER_MODE");
+            if (mode == L"bigpicture" || mode == L"desktop") o.full = mode == L"bigpicture";
+        }
         if (!gui) o.ipa.clear();
         for (int i = 1; i < argc; ++i) {
             const wstring key = argv[i];
@@ -241,8 +257,8 @@ int wmain(int argc, wchar_t** argv) {
             } else if (argc == 2 && fs::path(key).extension() == L".ipa") o.ipa = key;
             else throw std::runtime_error("Unknown option. See --help");
         }
-        if (gui && !choose(o, home)) return 0;
-        int code = execute(o, home);
+        if (gui && !choose(o, data)) return 0;
+        int code = execute(o, home, data, (managed.empty() ? fs::current_path() : data)/"reports");
         if (code) {
             auto msg = (code == 3 ? L"Unsupported bundle, CPU or encryption."s :
                         code == 2 ? L"Invalid IPA or inspection error."s : L"Runtime failed."s)

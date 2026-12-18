@@ -70,7 +70,7 @@ $env:CMAKE_BUILD_PARALLEL_LEVEL = '10'
 $env:CARGO_BUILD_JOBS = '12'
 if ($Android) {
     $mobilePatch = "$PSScriptRoot\..\patches\touchhle-android.patch"
-    git -c core.safecrlf=false diff --quiet -- src/lib.rs src/paths.rs
+    git -c core.safecrlf=false diff --quiet -- src/lib.rs
     if ($LASTEXITCODE -eq 0) {
         git apply --whitespace=nowarn $mobilePatch
         if ($LASTEXITCODE) { throw 'Android runtime patch failed' }
@@ -79,5 +79,12 @@ if ($Android) {
     if ($LASTEXITCODE) { throw 'Android runtime differs from the patch. Preserve local changes.' }
     return
 }
+$launcherPatch = "$PSScriptRoot\..\patches\touchhle-recomplauncher.patch"
+if (!(Select-String -Path src/paths.rs -SimpleMatch 'RECOMPLAUNCHER_DATA' -Quiet)) {
+    git apply $launcherPatch
+    if ($LASTEXITCODE) { throw 'Windows data path patch failed' }
+}
+git -c core.safecrlf=false apply --reverse --check $launcherPatch
+if ($LASTEXITCODE) { throw 'Windows data path differs from the patch. Preserve local changes.' }
 cargo build --locked --release --bin touchHLE
 if ($LASTEXITCODE) { throw 'Runtime compilation failed' }
