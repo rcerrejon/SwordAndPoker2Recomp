@@ -1,5 +1,7 @@
 # SwordAndPokerRecomp
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Run the original Sword & Poker 2 on Windows x64 or Android ARM64 with a patched build of [touchHLE v0.3.0](https://github.com/touchHLE/touchHLE/tree/v0.3.0). Supply your own authorized, unencrypted IPA. Neither package includes the game.
 
 ## Downloads
@@ -10,6 +12,16 @@ Run the original Sword & Poker 2 on Windows x64 or Android ARM64 with a patched 
 | [Android ARM64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases#release-android-v1.0.0) | `SwordAndPokerRecomp-arm64-v8a.apk` |
 
 The source checkout excludes `dist/`. Choose the platform package on the release page. GitHub's automatic source archives require a local build.
+
+## RecompLauncher
+
+The Windows profile is included in new builds after v1.0.0. Extract the complete ZIP. In [RecompLauncher](https://recomplauncher.com), enable **Settings → Developers → Developer tools**, choose **Add a build** and select the folder containing `SwordAndPokerRecomp.exe` and `recomplauncher.json`. In Easy Setup, choose your own unencrypted [v1.0 IPA](docs/COMPATIBILITY.md#tested-material). Leave it in place and press **Play**. Skipping Easy Setup opens the normal picker.
+
+If Developer tools are unavailable, use the standalone instructions below. The v1.0.0 download predates this profile.
+
+Use the game's settings in RecompLauncher to adjust display, sound and diagnostics. Automatic window mode follows Desktop or Big Picture. Use the mouse to play. The **Open Save Folder** and **Open Logs Folder** buttons point inside `recompdata/`. These sessions keep separate settings and saves. Existing standalone saves stay where they are and are never imported automatically.
+
+On Android, Play opens the app. Use **Select IPA** in the Android file picker. Saves stay private to the app.
 
 ## Android
 
