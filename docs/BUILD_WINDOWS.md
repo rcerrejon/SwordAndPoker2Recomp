@@ -25,9 +25,22 @@ For the supplied root-level file use sw2.ipa as the argument. Release installs i
 .local\python\python.exe -I tools\validation\smoke.py --ipa sw2.ipa
 ```
 
-test.bat rebuilds, runs CTest with synthetic archives and native launcher tests, then runs the Rust library tests. The smoke command is opt-in. It starts the real guest three times in a disposable copy with a private OpenAL wave sink, tests the viewport, mouse, fullscreen toggle, Escape, settings, gain and mute. Only measurements go to reports/smoke.json. Do not use Python -O for the smoke test. An interactive Windows desktop with an OpenGL driver is required. To check a live Windows audio session run build\Release\audio_meter.exe PID with the touchHLE child PID recorded in a verbose log. The meter reads only that PID on the default multimedia endpoint.
+test.bat rebuilds, runs CTest with synthetic archives and native launcher tests, then runs the Rust library tests. The smoke command is opt-in. It starts the real guest four times in a disposable copy with a private OpenAL wave sink, tests the viewport, mouse, fullscreen toggle, Escape, settings, gain and mute. Only measurements go to reports/smoke.json. Do not use Python -O for the smoke test. An interactive Windows desktop with an OpenGL driver is required. To check a live Windows audio session run build\Release\audio_meter.exe PID with the touchHLE child PID recorded in a verbose log. The meter reads only that PID on the default multimedia endpoint.
 
 The smoke test checks the ZIP against its SHA-256 sidecar before extraction. It waits for the guest to load the save-slot screen resource following mouse input. Use --dist build/portable-debug for a local tree instead. The standalone inspector returns 0 for an eligible input, 2 for invalid data and 3 for a blocked bundle, encryption or unsupported architecture. The host also uses 1 for setup errors and forwards child exit codes. A nonzero result needs the matching log. Inspection success does not imply a rendered frame.
+
+## RecompLauncher validation
+
+The [profile](../recomplauncher.json) follows the [developer guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md). Validate it with a development Python and jsonschema. The portable app needs neither the schema nor a network connection.
+
+```bat
+curl.exe -fsSL https://recomplauncher.com/schema/recomplauncher.json -o .local/rl-schema.json
+uv run --no-project --with jsonschema python -c "import json,jsonschema; jsonschema.validate(json.load(open('recomplauncher.json')), json.load(open('.local/rl-schema.json',encoding='utf8')))"
+```
+
+`test.bat` checks the installed profile against the source, runs each setting through the host with a synthetic IPA and verifies rejection of encryption. The real smoke test reads the profile from the ZIP, expands its arguments, sets the launcher environment and checks the guest and data isolation before the standalone runs. For a manual test, use **Add a build** on a fresh extracted ZIP as described in the README. Check the Developer tab, change the volume, play and exit with Escape. Keep test folders separate from personal installations.
+
+`RECOMPLAUNCHER_DATA` must be absolute when set. It holds logs, inspection reports, host configuration and the writable runtime directory. The working directory for touchHLE stays beside its bundled resources. The launcher backs up only the guest Documents folder. No import or preparation step is needed.
 
 ## Interactive regression
 
@@ -52,6 +65,6 @@ git -C .local/research/touchHLE apply --cached --check ../../../patches/touchhle
 test.bat
 ```
 
-The separate Android patch owns src/lib.rs and src/paths.rs. Regenerate it only from an Android-patched checkout using the same diff command with output patches/touchhle-android.patch and path arguments src/lib.rs src/paths.rs.
+The Android patch changes src/lib.rs and the Android branch in src/paths.rs. The separate MPL-2.0 patch patches/touchhle-recomplauncher.patch changes only the Windows data path in src/paths.rs. Use a clean pinned checkout with only the relevant platform patch applied when regenerating either. Check that the patches also apply together with `git -C .local/research/touchHLE apply --cached --check ../../../patches/touchhle-android.patch ../../../patches/touchhle-recomplauncher.patch`.
 
 The check uses an unmodified upstream index as the base. Keep notices and line endings intact. If a local patch conflicts, preserve your edits and compare against a clean pinned checkout. Do not overwrite an existing sandbox to troubleshoot. Cargo currently warns about colliding PDB names for the upstream library and executable. The portable ZIP does not ship PDBs.

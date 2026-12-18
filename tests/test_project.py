@@ -1,6 +1,7 @@
 """Synthetic fixtures only. No user archive is needed or executed."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import plistlib
 import shutil
@@ -91,6 +92,42 @@ class Archive(unittest.TestCase):
         self.assertNotEqual(self.host("--unknown").returncode, 0)
         self.assertNotEqual(self.host("--volume", "110").returncode, 0)
 
+    def test_recomplauncher(self):
+        profile = json.loads((OUT/"recomplauncher.json").read_text(encoding="utf8"))
+        self.assertEqual(profile, json.loads((ROOT/"recomplauncher.json").read_text(encoding="utf8")))
+        self.assertEqual(profile["inputs"][0]["formats"], [{"type": "file", "extensions": ["ipa"]}])
+        self.assertEqual(profile["saves"], [profile["folders"]["saves"][0]["path"]])
+        data = self.root/"managed á"/"recompdata"
+        env = dict(os.environ, RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(data))
+        start = profile["start"]
+        args = [arg.replace("{input:game}", str(self.path)) for arg in start["args"]]
+
+        def analyze(extra):
+            return subprocess.run([OUT/start["program"][0], *args, *extra, "--analyze-only"],
+                                  cwd=self.root, env=env, capture_output=True, timeout=20)
+
+        fixture(self.path)
+        before = self.path.read_bytes()
+        for setting in profile["settings"]:
+            self.assertEqual(setting["in"], "args")
+            choices = [c["args"] for c in setting.get("choices", [])]
+            if "slider" in setting:
+                choices = [[a.replace("{value}", str(setting["slider"][k])) for a in setting["args"]]
+                           for k in ("min", "max")]
+            for flags in choices:
+                result = analyze(flags)
+                self.assertEqual(result.returncode, 0, (flags, result.stderr))
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertTrue((data/"reports/ipa-analysis.json").is_file())
+        self.assertTrue(any((data/"logs").glob("*.log")))
+        self.assertFalse((self.root/"reports").exists())
+        self.assertFalse((data/"config").exists())
+        fixture(self.path, thin(encrypted=1))
+        self.assertEqual(analyze([]).returncode, 3)
+        self.assertIn("3", profile["exit_codes"])
+        env["RECOMPLAUNCHER_DATA"] = "relative"
+        self.assertEqual(analyze([]).returncode, 1)
+
     def test_launcher_and_settings(self):
         executable = self.root/"SwordAndPokerRecomp.exe"
         shutil.copyfile(OUT/executable.name, executable)
@@ -100,6 +137,13 @@ class Archive(unittest.TestCase):
         ui.launcher(executable, 100)
         config.write_bytes(b"0 37 1 0 1\n" + str(self.path).encode("utf-16-le"))
         ui.launcher(executable, 37)
+        data = self.root/"recompdata"
+        (data/"config").mkdir(parents=True)
+        (data/"config/settings.bin").write_bytes(b"1 28 0 0 1\n" + str(self.path).encode("utf-16-le"))
+        for mode in ("desktop", "bigpicture"):
+            env = dict(os.environ, RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(data), RECOMPLAUNCHER_MODE=mode)
+            ui.launcher(executable, 28, env=env, fullscreen=mode == "bigpicture")
+        ui.launcher(executable, 37, fullscreen=False)
 
     def test_reports_and_log(self):
         fixture(self.path)

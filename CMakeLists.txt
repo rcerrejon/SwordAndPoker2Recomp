@@ -11,12 +11,12 @@ target_compile_options(SwordAndPokerRecomp PRIVATE /W4 /utf-8 /permissive-)
 set_property(TARGET SwordAndPokerRecomp PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_link_libraries(SwordAndPokerRecomp PRIVATE comdlg32 shell32 user32 gdi32)
 install(TARGETS SwordAndPokerRecomp DESTINATION .)
-install(FILES LICENSE README.md DESTINATION .)
+install(FILES LICENSE README.md recomplauncher.json DESTINATION .)
 install(FILES tools/ipa/inspect_ipa.py DESTINATION tools/ipa)
 install(DIRECTORY .local/python/ DESTINATION python)
 install(DIRECTORY .local/backend/ DESTINATION runtime
     FILES_MATCHING PATTERN "*.html" PATTERN "COPYING*" PATTERN "*.dylib"
-    PATTERN "*.ttf" PATTERN "*.otf" PATTERN "LICENSE*" PATTERN "touchHLE*options.txt"
+    PATTERN "*.ttf" PATTERN "*.otf" PATTERN "LICENSE*" PATTERN "touchHLE_default_options.txt"
     PATTERN "OPTIONS_HELP.txt" PATTERN "touchHLE_sandbox" EXCLUDE PATTERN "touchHLE_apps" EXCLUDE)
 install(FILES .local/t/release/touchHLE.exe DESTINATION runtime)
 file(TO_CMAKE_PATH "$ENV{VCToolsRedistDir}" redist)
@@ -30,7 +30,7 @@ install(FILES "${crt}/msvcp140.dll" "${crt}/vcruntime140.dll" "${crt}/vcruntime1
 install(FILES .local/research/touchHLE/LICENSE DESTINATION runtime RENAME MPL-2.0.txt)
 install(FILES .local/research/touchHLE/vendor/openal-soft/COPYING DESTINATION runtime RENAME COPYING.OpenAL.txt)
 install(FILES docs/LICENSING.md docs/BUILD_WINDOWS.md docs/COMPATIBILITY.md docs/ANDROID.md DESTINATION docs)
-install(FILES patches/touchhle.patch DESTINATION patches)
+install(FILES patches/touchhle.patch patches/touchhle-recomplauncher.patch DESTINATION patches)
 enable_testing()
 add_executable(audio_meter tests/audio_meter.cpp)
 target_compile_definitions(audio_meter PRIVATE NOMINMAX)

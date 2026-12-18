@@ -13,7 +13,7 @@ with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for source in sorted(files):
         name = source.relative_to(dist)
         if name.parts[0] not in {"python", "tools", "runtime", "patches", "docs",
-                                 "README.md", "LICENSE", "SwordAndPokerRecomp.exe"}:
+                                 "README.md", "LICENSE", "SwordAndPokerRecomp.exe", "recomplauncher.json"}:
             raise ValueError(f"Unknown distribution path {name}")
         if (source.suffix.lower() in {".ipa", ".log", ".bin", ".png", ".wav", ".plist", ".rgba"}
                 or any(p in name.parts for p in ("touchHLE_sandbox", "touchHLE_apps", "Payload"))):
@@ -22,6 +22,9 @@ with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
 with zipfile.ZipFile(tmp) as z:
     if z.testzip() or len(set(z.namelist())) != len(files):
         raise ValueError("Invalid archive")
+    if ("SwordAndPokerRecomp.exe" not in z.namelist()
+            or z.read("recomplauncher.json") != (root/"recomplauncher.json").read_bytes()):
+        raise ValueError("The release needs the current RecompLauncher profile beside the executable")
 tmp.replace(archive)
 with archive.open("rb") as f:
     digest = hashlib.file_digest(f, "sha256").hexdigest()

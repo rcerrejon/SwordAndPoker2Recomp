@@ -87,14 +87,17 @@ def stop_stuck_guest(pid, runtime):
             kernel.CloseHandle(handle)
 
 
-def launcher(exe, expected_volume):
-    with subprocess.Popen([exe], cwd=exe.parent, startupinfo=hidden()) as process:
+def launcher(exe, expected_volume, env=None, fullscreen=None):
+    with subprocess.Popen([exe], cwd=exe.parent, env=env, startupinfo=hidden()) as process:
         try:
             hwnd = wait_for(lambda: find_window(process.pid, "SwordAndPokerRecomp"))
             field = user.GetDlgItem(hwnd, 104)
             value = c.create_unicode_buffer(16)
             user.SendMessageW(field, 13, len(value), c.addressof(value))
             assert value.value == str(expected_volume), value.value
+            if fullscreen is not None:
+                checkbox = user.GetDlgItem(hwnd, 103)
+                assert checkbox and user.SendMessageW(checkbox, 0x00F0, 0, 0) == int(fullscreen)
             user.PostMessageW(hwnd, 16, 0, 0)
             assert process.wait(5) == 0
         finally:
@@ -110,7 +113,7 @@ def tap(hwnd, x, y):
         time.sleep(0.14)
 
 
-def smoke(root, ipa, flags, attempt):
+def smoke(root, ipa, flags, attempt, profile=None):
     import re
     log = root/f"attempt{attempt}.log"
     runtime = root/"runtime"
@@ -122,8 +125,18 @@ def smoke(root, ipa, flags, attempt):
     env = dict(os.environ, SAP_QA="1", ALSOFT_CONF=str(conf), ALSOFT_DRIVERS="wave")
     cmd = [root/"SwordAndPokerRecomp.exe", "--ipa", ipa, "--debug", "--windowed",
            "--log-file", log, *flags]
+    if profile:
+        data = root/"recompdata"
+        data.mkdir()
+        env.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(data), RECOMPLAUNCHER_MODE="desktop")
+        start = profile["start"]
+        cmd = [root/start["program"][0], *(a.replace("{input:game}", str(ipa)) for a in start["args"]), *flags]
+        log_dir = Path(profile["folders"]["logs"][0]["path"].replace("{data}", str(data)))
 
     def read():
+        if profile:
+            path = next(log_dir.glob("*.log"), None)
+            return path.read_text(encoding="utf8", errors="replace") if path else ""
         return log.read_text(encoding="utf8", errors="replace") if log.exists() else ""
 
     with subprocess.Popen(cmd, cwd=root, env=env, startupinfo=hidden(),
@@ -186,9 +199,17 @@ def smoke(root, ipa, flags, attempt):
                     if 'pid' in locals():
                         stop_stuck_guest(pid, runtime)
                     process.kill()
-    data = wave.read_bytes()
-    assert data.startswith(b"RIFF") and struct.unpack_from("<H", data, 34)[0] == 16
-    samples = memoryview(data)[data.index(b"data")+8:].cast("h")
+    if profile:
+        assert Path(profile["saves"][0].replace("{data}", str(data))).is_dir()
+        assert (data/"runtime/touchHLE_log.txt").is_file()
+        assert not (data/"runtime/session.lock").exists()
+        assert (data/"reports/ipa-analysis.json").is_file()
+        assert (data/"config/settings.bin").read_bytes().startswith(b"0 37 0 0 1\n")
+        assert not (runtime/"touchHLE_sandbox").exists()
+        assert not any((root/name).exists() for name in ("config", "logs", "reports"))
+    audio = wave.read_bytes()
+    assert audio.startswith(b"RIFF") and struct.unpack_from("<H", audio, 34)[0] == 16
+    samples = memoryview(audio)[audio.index(b"data")+8:].cast("h")
     peak = max(abs(min(samples)), max(samples))
     assert len(samples) > 100000
     if "--mute" in flags:
@@ -214,10 +235,16 @@ if __name__ == "__main__":
         dest = Path(temp)/"portable test"
         if args.dist:
             shutil.copytree(args.dist, dest, ignore=shutil.ignore_patterns(
-                "config", "touchHLE_sandbox", "logs", "reports", "*.ipa", "*.log"))
+                "config", "touchHLE_sandbox", "recompdata", "logs", "reports", "*.ipa", "*.log"))
         else:
             unpack_release(args.archive, dest)
-        results = []
+        profile = json.loads((dest/"recomplauncher.json").read_text(encoding="utf8"))
+        options = {s["id"]: s for s in profile["settings"]}
+        flags = [a.replace("{value}", "37") for a in options["volume"]["args"]]
+        flags += next(c["args"] for c in options["diagnostics"]["choices"] if c["label"] == "Debug")
+        results = [smoke(dest, args.ipa.resolve(), flags, "RecompLauncher", profile)]
+        print(results[0], flush=True)
+        launcher(dest/"SwordAndPokerRecomp.exe", 100)
         for i, flags in enumerate((["--volume", "65"], ["--mute"], ["--filter", "nearest",
                                     "--integer-scale", "--no-vsync"])):
             results.append(smoke(dest, args.ipa.resolve(), flags, i+1))
