@@ -1,14 +1,25 @@
-# SwordAndPokerRecomp
+# Sword & Poker 2 Recomp (for Windows & Android)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 Run the original Sword & Poker 2 on Windows x64 or Android ARM64 with a patched build of [touchHLE v0.3.0](https://github.com/touchHLE/touchHLE/tree/v0.3.0). Supply your own authorized, unencrypted IPA. Neither package includes the game.
 
+### Supported IPA
+
+| Property | Value |
+|---|---|
+| Game | Sword & Poker 2 |
+| Version | 1.0 |
+| Bundle ID | `jp.gaiagames.SwordAndPoker2WW` |
+| File size | 117,316,145 bytes |
+| CRC32 | `30ABC026` |
+| SHA-256 | `41eafd5161c26ba610500087ca63feceffa23ea5bba5c7085ca2e2494cf0df7a` |
+
 ## Downloads
 
 | GitHub release | File under **Assets** |
 |---|---|
-| [Windows x64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases#release-android-v1.0.0) | `SwordAndPokerRecomp-windows-x64.zip` |
+| [Windows x64 · v1.1.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases/tag/v1.1.0) | `SwordAndPokerRecomp-windows-x64.zip` |
 | [Android ARM64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases#release-android-v1.0.0) | `SwordAndPokerRecomp-arm64-v8a.apk` |
 
 The source checkout excludes `dist/`. Choose the platform package on the release page. GitHub's automatic source archives require a local build.
@@ -63,8 +74,6 @@ Reports are written under reports in the calling directory. Logs and settings ar
 
 The first build downloads dependencies. To run the Windows version from this checkout, put your IPA at `game-input/SwordAndPoker2.ipa` and run `run.bat`. The script also recognizes `sw2.ipa` in the repository root.
 
-## Compatibility and licensing
-
-Windows testing covered Mystic Forest B01F, save recovery on B02F, mouse input, audio output and mute. Android emulator testing covered the first battle, touch input and save recovery with ANGLE. Full campaign completion and multiplayer remain unverified. See [test results](docs/PROGRESS.md) and [known issues](docs/KNOWN_ISSUES.md).
+## Licensing
 
 The host is MIT. Runtime patches are MPL-2.0 and the linked runtime is GPL-3.0-or-later. Review the [license inventory](docs/LICENSING.md) before distributing binaries.
