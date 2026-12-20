@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SwordAndPokerRecomp VERSION 1.0.0 LANGUAGES CXX)
+project(SwordAndPokerRecomp VERSION 1.1.0 LANGUAGES CXX)
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT MSVC)
     message(FATAL_ERROR "Use the MSVC x64 developer environment")
 endif()

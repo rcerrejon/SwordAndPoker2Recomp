@@ -32,6 +32,10 @@ Repeat the commands above plus `test.bat Debug` and the [schema check](BUILD_WIN
 
 Android code 3 supports opt-in release signing. The local APK is development-signed. An isolated disposable signing test verified the release path. Do not distribute test packages. Preserve the existing key and plan for signature continuity before moving players to a production key.
 
+## Windows v1.1.0
+
+The Windows-only release uses the [v1.1.0 tag](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases/tag/v1.1.0), portable x64 ZIP and SHA-256 sidecar. Android stays on the earlier release. See [source and relinking instructions](WINDOWS_SOURCE.md) and [validation evidence](PROGRESS.md#windows-v110-release-validation). The verification run used `SDL_MOUSE_AUTO_CAPTURE=0` and positioned the QA window at (48, 64) before tapping to avoid interference from the physical cursor. The shipped executable uses normal SDL defaults.
+
 ## Next checks
 
 1. With Developer tools available, add a clean extraction of the new Windows ZIP, inspect the Developer tab, pick the authorized IPA, change volume, play and verify the save and log buttons. Use an isolated test profile and keep private saves offline. Check whether the installed client accepts the IPA extension.

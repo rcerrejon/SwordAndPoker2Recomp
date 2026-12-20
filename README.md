@@ -8,7 +8,7 @@ Run the original Sword & Poker 2 on Windows x64 or Android ARM64 with a patched 
 
 | GitHub release | File under **Assets** |
 |---|---|
-| [Windows x64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases#release-android-v1.0.0) | `SwordAndPokerRecomp-windows-x64.zip` |
+| [Windows x64 · v1.1.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases/tag/v1.1.0) | `SwordAndPokerRecomp-windows-x64.zip` |
 | [Android ARM64 · v1.0.0](https://github.com/rcerrejon/SwordAndPoker2Recomp/releases#release-android-v1.0.0) | `SwordAndPokerRecomp-arm64-v8a.apk` |
 
 The source checkout excludes `dist/`. Choose the platform package on the release page. GitHub's automatic source archives require a local build.
